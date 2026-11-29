@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef, useState, useEffect } from "react";
 import { motion, useMotionValue, useTransform } from "framer-motion";
+import { useRouter } from "next/navigation";
 import {
   MapPin,
   Wallet,
@@ -13,6 +15,7 @@ import {
   Bookmark,
 } from "lucide-react";
 import { getSwipeDirection } from "@/features/internships/feedUtils.mjs";
+import { formatStipend, formatWorkMode, formatLocation } from "@/lib/internshipDeck";
 
 /**
  * InternshipCard — Interactive, swipeable internship card.
@@ -47,6 +50,37 @@ export default function InternshipCard({
     postedTime,
     description,
   } = internship;
+
+  const skillsList = Array.isArray(skills) ? skills : [];
+  const skillsRef = useRef(null);
+  const [showRightFade, setShowRightFade] = useState(false);
+  const [showLeftFade, setShowLeftFade] = useState(false);
+
+  const checkScroll = () => {
+    const el = skillsRef.current;
+    if (!el) return;
+    const canScroll = el.scrollWidth > el.clientWidth + 1;
+    setShowLeftFade(el.scrollLeft > 4);
+    setShowRightFade(canScroll && el.scrollLeft < el.scrollWidth - el.clientWidth - 4);
+  };
+
+  useEffect(() => {
+    checkScroll();
+    const timer = setTimeout(checkScroll, 60);
+    const handleResize = () => checkScroll();
+    window.addEventListener("resize", handleResize);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [skills]);
+
+  const handleSkillsWheel = (e) => {
+    if (!skillsRef.current) return;
+    if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
+      skillsRef.current.scrollLeft += e.deltaY;
+    }
+  };
 
   // Horizontal drag and rotation
   const x = useMotionValue(0);
@@ -136,12 +170,15 @@ export default function InternshipCard({
     },
   };
 
-  const workMode =
-    mode === "remote"
-      ? "Remote"
-      : mode === "hybrid"
-        ? "Hybrid"
-        : "On-site";
+  const workMode = formatWorkMode(mode);
+  const displayLocation = formatLocation(location, mode);
+  const router = useRouter();
+
+  const handleOpenDetails = () => {
+    if (isTopCard && internship?.id) {
+      router.push(`/student/internships/${internship.id}`);
+    }
+  };
 
   return (
     <motion.div
@@ -164,10 +201,21 @@ export default function InternshipCard({
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.7}
       onDragEnd={handleDragEnd}
+      onTap={isTopCard ? handleOpenDetails : undefined}
+      role={isTopCard ? "button" : undefined}
+      tabIndex={isTopCard ? 0 : -1}
+      aria-label={isTopCard ? `View details for ${roleTitle} at ${companyName}` : undefined}
+      title={isTopCard ? "Click to view internship details" : undefined}
+      onKeyDown={(e) => {
+        if (isTopCard && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          handleOpenDetails();
+        }
+      }}
       whileTap={isTopCard ? { cursor: "grabbing" } : {}}
-      className={`absolute top-0 left-0 w-full h-full bg-white rounded-2xl shadow-xl shadow-black/8 border border-gray-100 overflow-hidden select-none flex flex-col justify-between ${
+      className={`absolute top-0 left-0 w-full h-full bg-white rounded-2xl shadow-xl shadow-black/8 border border-gray-100 overflow-hidden select-none flex flex-col justify-between group transition-colors ${
         isTopCard
-          ? "cursor-grab active:cursor-grabbing"
+          ? "cursor-pointer hover:border-[#4B9C93]/40 focus:outline-none focus:ring-2 focus:ring-[#4B9C93]/30"
           : "pointer-events-none"
       }`}
     >
@@ -250,7 +298,7 @@ export default function InternshipCard({
       <div className="px-5 sm:px-6 pb-4 shrink-0 flex flex-col">
         <div>
           {/* Role and company */}
-          <h2 className="text-base sm:text-lg font-bold text-gray-900 leading-snug truncate">
+          <h2 className="text-base sm:text-lg font-bold text-gray-900 leading-snug truncate group-hover:text-[#4B9C93] transition-colors">
             {roleTitle}
           </h2>
 
@@ -261,14 +309,16 @@ export default function InternshipCard({
           {/* Metadata row */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-600 mb-2">
             <span className="inline-flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-              <span className="truncate">{location || "Remote"}</span>
-            </span>
-
-            <span className="inline-flex items-center gap-1.5">
               <Monitor className="w-3.5 h-3.5 text-gray-400 shrink-0" />
               <span>{workMode}</span>
             </span>
+
+            {displayLocation && (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                <span className="truncate">{displayLocation}</span>
+              </span>
+            )}
 
             <span className="inline-flex items-center gap-1.5">
               <Wallet className="w-3.5 h-3.5 text-gray-400 shrink-0" />
@@ -281,28 +331,64 @@ export default function InternshipCard({
             </span>
           </div>
 
-          {/* Description */}
-          <p className="text-xs sm:text-[13px] text-gray-500 leading-relaxed mb-2.5 line-clamp-2">
-            <span className="text-gray-400 mr-1">📋</span>
-            {description || "No description available."}
-          </p>
+          {/* Description (omitted when empty/absent) */}
+          {Boolean(description?.trim()) && (
+            <p className="text-xs sm:text-[13px] text-gray-500 leading-relaxed mb-2.5 line-clamp-2">
+              <span className="text-gray-400 mr-1">📋</span>
+              {description.trim()}
+            </p>
+          )}
 
-          {/* Skills tags */}
-          <div className="flex flex-wrap gap-1.5 mb-2.5">
-            {skills.slice(0, 6).map((skill) => (
-              <span
-                key={skill}
-                className="text-[11px] font-semibold text-[#4B9C93] bg-[#E6F7F3] px-2.5 py-0.5 rounded-full"
+          {/* Skills tags - single horizontal scrolling row */}
+          {skillsList.length > 0 && (
+            <div className="relative mb-3">
+              <div
+                ref={skillsRef}
+                onScroll={checkScroll}
+                onWheel={handleSkillsWheel}
+                onPointerDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                onTouchMove={(e) => e.stopPropagation()}
+                tabIndex={0}
+                role="region"
+                aria-label="Required skills"
+                style={{ touchAction: "pan-x" }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    skillsRef.current?.scrollBy({ left: -40, behavior: "smooth" });
+                  } else if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    skillsRef.current?.scrollBy({ left: 40, behavior: "smooth" });
+                  }
+                }}
+                className="flex items-center gap-1.5 flex-nowrap overflow-x-auto [@media(hover:hover)]:overflow-x-hidden [@media(hover:hover)]:hover:overflow-x-auto focus:overflow-x-auto focus-within:overflow-x-auto py-0.5 focus:outline-none focus:ring-1 focus:ring-[#4B9C93]/30 rounded-md [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:bg-[#4B9C93]/30 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [scrollbar-width:thin] [scrollbar-color:rgba(75,156,147,0.3)_transparent]"
               >
-                {skill}
-              </span>
-            ))}
-            {skills.length > 6 && (
-              <span className="text-[11px] text-gray-400 self-center">
-                +{skills.length - 6}
-              </span>
-            )}
-          </div>
+                {skillsList.map((skill) => (
+                  <span
+                    key={skill}
+                    className="text-[11px] font-semibold text-[#4B9C93] bg-[#E6F7F3] px-2.5 py-0.5 rounded-full shrink-0 whitespace-nowrap"
+                  >
+                    {skill}
+                  </span>
+                ))}
+              </div>
+
+              {/* Gradient indicators when skills overflow */}
+              {showRightFade && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-white via-white/80 to-transparent rounded-r-md"
+                />
+              )}
+              {showLeftFade && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-white via-white/80 to-transparent rounded-l-md"
+                />
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer */}
