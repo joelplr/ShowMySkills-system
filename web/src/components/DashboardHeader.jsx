@@ -55,7 +55,9 @@ function GitHubStarPill({ count }) {
 
 export default function DashboardHeader({
   title,
+  shortTitle,
   subtitle,
+  hideSubtitleBelow,
 }) {
   const pathname = usePathname() || "";
   const router = useRouter();
@@ -202,11 +204,20 @@ export default function DashboardHeader({
       ? null
       : "Here's how your profile is performing this week";
 
+  const subtitleVisibilityClass =
+    hideSubtitleBelow === "md"
+      ? "hidden md:block"
+      : hideSubtitleBelow === "lg"
+      ? "hidden lg:block"
+      : hideSubtitleBelow === "xl"
+      ? "hidden xl:block"
+      : "";
+
   return (
     <>
     <header
       id="dashboard-header"
-      className="sticky top-0 z-[60] px-4 sm:px-8 py-2.5 sm:py-3 flex items-center justify-between border-b border-gray-100 bg-[#F7F9F9]/85 backdrop-blur-md shrink-0"
+      className="sticky top-0 z-[60] px-4 sm:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-3 border-b border-gray-100 bg-[#F7F9F9]/85 backdrop-blur-md shrink-0"
     >
       {/* ──── Left: Hamburger Button + Greeting ──── */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
@@ -221,11 +232,30 @@ export default function DashboardHeader({
         </button>
 
         <div className="min-w-0 pr-1">
-          <h1 className="text-sm sm:text-xl font-bold text-gray-900 leading-tight truncate">
-            {displayTitle}
+          <h1
+            className={
+              shortTitle
+                ? "text-sm sm:text-xl font-bold text-gray-900 leading-tight"
+                : "text-sm sm:text-xl font-bold text-gray-900 leading-tight truncate"
+            }
+          >
+            {shortTitle ? (
+              <>
+                <span className="line-clamp-2 lg:hidden">{shortTitle}</span>
+                <span className="hidden lg:block lg:truncate">{displayTitle}</span>
+              </>
+            ) : (
+              displayTitle
+            )}
           </h1>
           {displaySubtitle && (
-            <p className="text-[10px] sm:text-xs text-gray-500 font-medium mt-0.5 line-clamp-1 truncate">
+            <p
+              className={
+                subtitleVisibilityClass
+                  ? `${subtitleVisibilityClass} text-[10px] sm:text-xs text-gray-500 font-medium mt-0.5 truncate`
+                  : "text-[10px] sm:text-xs text-gray-500 font-medium mt-0.5 line-clamp-1 truncate"
+              }
+            >
               {displaySubtitle}
             </p>
           )}
@@ -432,13 +462,13 @@ export default function DashboardHeader({
                   ? "Saved Internships (Student verification required)"
                   : "Saved Internships"
               }
-              className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 hover:text-[#4B9C93] transition-colors cursor-pointer group"
+              className="w-9 h-9 shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 hover:text-[#4B9C93] transition-colors cursor-pointer group"
             >
               <Heart className="w-4 h-4 transition-transform group-hover:scale-110" />
             </Link>
 
             {/* Interactive User Avatar & Profile Dropdown */}
-            <div className="relative" ref={profileRef}>
+            <div className="relative shrink-0" ref={profileRef}>
               <button
                 onClick={() => setShowProfileMenu((prev) => !prev)}
                 id="header-avatar-btn"
