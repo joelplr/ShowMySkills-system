@@ -135,15 +135,6 @@ export default function CompanyProfilePage() {
     about: company.about,
   });
 
-  const [emailChangeOpen, setEmailChangeOpen] = useState(false);
-  const [emailChangeStep, setEmailChangeStep] = useState("request"); // "request" | "verify"
-  const [newLoginEmail, setNewLoginEmail] = useState("");
-  const [currentPasswordForEmail, setCurrentPasswordForEmail] = useState("");
-  const [emailChangeOtp, setEmailChangeOtp] = useState("");
-  const [emailChangePending, setEmailChangePending] = useState(false);
-  const [emailChangeError, setEmailChangeError] = useState("");
-  const [emailChangeSuccess, setEmailChangeSuccess] = useState("");
-
   const [logoUploading, setLogoUploading] = useState(false);
   const [logoError, setLogoError] = useState("");
   const [logoSuccess, setLogoSuccess] = useState("");
@@ -300,17 +291,6 @@ export default function CompanyProfilePage() {
     }
   };
 
-  const resetEmailChangeState = () => {
-    setEmailChangeOpen(false);
-    setEmailChangeStep("request");
-    setNewLoginEmail("");
-    setCurrentPasswordForEmail("");
-    setEmailChangeOtp("");
-    setEmailChangePending(false);
-    setEmailChangeError("");
-    setEmailChangeSuccess("");
-  };
-
   const handleToggleEdit = () => {
     if (isEditing) {
       handleCancelEdit();
@@ -334,7 +314,6 @@ export default function CompanyProfilePage() {
       setSaveError("");
       setYearError("");
       setCompanySizeError("");
-      resetEmailChangeState();
       setIsEditing(true);
     }
   };
@@ -359,68 +338,7 @@ export default function CompanyProfilePage() {
     setSaveError("");
     setYearError("");
     setCompanySizeError("");
-    resetEmailChangeState();
     setIsEditing(false);
-  };
-
-  const handleRequestEmailChange = async () => {
-    const trimmedEmail = newLoginEmail.trim();
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setEmailChangeError("Please enter a valid new login email address.");
-      return;
-    }
-    if (!currentPasswordForEmail) {
-      setEmailChangeError("Please enter your current password to confirm this change.");
-      return;
-    }
-
-    setEmailChangeError("");
-    setEmailChangeSuccess("");
-    setEmailChangePending(true);
-    try {
-      const res = await authService.requestEmailChange({
-        newEmail: trimmedEmail,
-        currentPassword: currentPasswordForEmail,
-      });
-      setNewLoginEmail(res?.pendingEmail || trimmedEmail.toLowerCase());
-      setEmailChangeStep("verify");
-      setEmailChangeSuccess(res?.message || `Verification code sent to ${trimmedEmail}.`);
-    } catch (err) {
-      setEmailChangeError(err?.message || "Failed to send verification code.");
-    } finally {
-      setEmailChangePending(false);
-    }
-  };
-
-  const handleConfirmEmailChange = async () => {
-    const trimmedOtp = emailChangeOtp.trim();
-    if (!/^\d{6}$/.test(trimmedOtp)) {
-      setEmailChangeError("Please enter the 6-digit verification code.");
-      return;
-    }
-
-    setEmailChangeError("");
-    setEmailChangeSuccess("");
-    setEmailChangePending(true);
-    try {
-      const res = await authService.confirmEmailChange({
-        newEmail: newLoginEmail.trim(),
-        otp: trimmedOtp,
-      });
-      const updatedEmail = res?.data?.email || newLoginEmail.trim().toLowerCase();
-      setCompany((prev) => ({ ...prev, email: updatedEmail }));
-      setEmailChangeStep("request");
-      setEmailChangeOpen(false);
-      setNewLoginEmail("");
-      setCurrentPasswordForEmail("");
-      setEmailChangeOtp("");
-      setEmailChangeSuccess(`Login email updated to ${updatedEmail}.`);
-      setTimeout(() => setEmailChangeSuccess(""), 5000);
-    } catch (err) {
-      setEmailChangeError(err?.message || "Failed to verify code.");
-    } finally {
-      setEmailChangePending(false);
-    }
   };
 
   const handleLogoFileChange = async (e) => {
@@ -1063,103 +981,12 @@ export default function CompanyProfilePage() {
                     Shown on your public profile. Leave blank to fall back to your login email.
                   </p>
                 </div>
-                <div className="space-y-2 sm:col-span-2 rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold text-gray-700">Account Login Email</p>
-                      <p className="text-xs text-gray-500">{company.email || "Not set"}</p>
-                    </div>
-                    {!emailChangeOpen && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmailChangeOpen(true);
-                          setEmailChangeStep("request");
-                          setEmailChangeError("");
-                          setEmailChangeSuccess("");
-                        }}
-                        className="px-3 py-1.5 rounded-lg border border-[#4B9C93]/40 bg-white text-[#4B9C93] hover:bg-[#E6F7F3] text-xs font-semibold cursor-pointer transition-colors"
-                      >
-                        Change Login Email
-                      </button>
-                    )}
-                  </div>
-
-                  {emailChangeSuccess && (
-                    <p className="text-xs text-emerald-700 font-medium">{emailChangeSuccess}</p>
-                  )}
-                  {emailChangeError && (
-                    <p className="text-xs text-rose-600 font-medium">{emailChangeError}</p>
-                  )}
-
-                  {emailChangeOpen && emailChangeStep === "request" && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                      <input
-                        type="email"
-                        placeholder="New login email"
-                        value={newLoginEmail}
-                        onChange={(e) => setNewLoginEmail(e.target.value)}
-                        className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:border-[#4B9C93]"
-                      />
-                      <input
-                        type="password"
-                        placeholder="Current password"
-                        value={currentPasswordForEmail}
-                        onChange={(e) => setCurrentPasswordForEmail(e.target.value)}
-                        className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:border-[#4B9C93]"
-                      />
-                      <div className="sm:col-span-2 flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={resetEmailChangeState}
-                          disabled={emailChangePending}
-                          className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleRequestEmailChange}
-                          disabled={emailChangePending}
-                          className="px-4 py-1.5 rounded-lg bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-                        >
-                          {emailChangePending ? "Sending..." : "Send Verification Code"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {emailChangeOpen && emailChangeStep === "verify" && (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="Enter 6-digit code"
-                        value={emailChangeOtp}
-                        onChange={(e) => setEmailChangeOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                        className="flex-1 px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-sm tracking-widest focus:outline-none focus:border-[#4B9C93]"
-                      />
-                      <div className="flex gap-2 justify-end">
-                        <button
-                          type="button"
-                          onClick={resetEmailChangeState}
-                          disabled={emailChangePending}
-                          className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleConfirmEmailChange}
-                          disabled={emailChangePending}
-                          className="px-4 py-1.5 rounded-lg bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-                        >
-                          {emailChangePending ? "Verifying..." : "Confirm Email Change"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                <div className="space-y-1 sm:col-span-2 rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
+                  <p className="text-xs font-semibold text-gray-700">Account Login Email</p>
+                  <p className="text-xs text-gray-500">{company.email || "Not set"}</p>
+                  <p className="text-[11px] text-gray-400">
+                    Used as your account&apos;s verification identity and cannot be changed here.
+                  </p>
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-semibold text-gray-700">Contact Phone</label>

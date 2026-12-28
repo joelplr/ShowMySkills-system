@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import bcrypt from 'bcryptjs';
-import mongoose from 'mongoose';
 
 import User from '../api/src/models/User.js';
 import { OtpVerification } from '../api/src/models/OtpVerification.js';
@@ -12,7 +10,7 @@ import { sanitizeProfileUpdate } from '../api/src/utils/profileUpdateSanitizer.j
 import { validateProfileUpdate } from '../api/src/validators/authValidator.js';
 import { userService } from '../api/src/services/userService.js';
 import { emailService } from '../api/src/services/emailService.js';
-import { digest } from '../api/src/services/sessions.js';
+import { authController } from '../api/src/controllers/authController.js';
 
 function createResMock() {
   return {
@@ -29,13 +27,13 @@ function createResMock() {
   };
 }
 
-test('Schema: User supports companyProfile.contactEmail and OtpVerification supports email_change', () => {
+test('Schema: User supports companyProfile.contactEmail and OtpVerification excludes email_change', () => {
   const contactEmailPath = User.schema.paths['companyProfile.contactEmail'];
   assert.ok(contactEmailPath, 'companyProfile.contactEmail must exist on User schema');
   assert.strictEqual(contactEmailPath.instance, 'String');
 
   const otpTypePath = OtpVerification.schema.paths.type;
-  assert.ok(otpTypePath.enumValues.includes('email_change'), 'email_change must be a valid OtpVerification type');
+  assert.ok(!otpTypePath.enumValues.includes('email_change'), 'email_change OTP type must be removed');
 });
 
 test('Policy & Sanitizer: allows company contactEmail while blocking direct unverified login email edits', () => {
@@ -129,143 +127,23 @@ test('updateProfile: persists normalized companyProfile.contactEmail without tou
   assert.strictEqual(result.companyProfile.contactEmail, 'hiring@acme.com');
 });
 
-test('requestEmailChange & confirmEmailChange: full OTP flow rotates authVersion and mints fresh tokens', async (t) => {
-  const originalFindById = User.findById;
-  const originalExists = User.exists;
-  const originalFindByIdAndUpdate = User.findByIdAndUpdate;
-  const originalUpdateOne = User.updateOne;
-  const originalOtpFindOne = OtpVerification.findOne;
-  const originalOtpFindOneAndUpdate = OtpVerification.findOneAndUpdate;
-  const originalOtpUpdateOne = OtpVerification.updateOne;
-  const originalSendEmailChangeOtp = emailService.sendEmailChangeOtp;
+test('Login email change endpoints, service methods, and client helpers are removed', () => {
+  assert.strictEqual(userService.requestEmailChange, undefined);
+  assert.strictEqual(userService.confirmEmailChange, undefined);
+  assert.strictEqual(emailService.sendEmailChangeOtp, undefined);
+  assert.strictEqual(authController.requestEmailChange, undefined);
+  assert.strictEqual(authController.confirmEmailChange, undefined);
 
-  const userId = new mongoose.Types.ObjectId('64f1a2b3c4d5e6f7a8b9c333');
-  const password = 'CurrentPassword123!';
-  const passwordHash = await bcrypt.hash(password, 10);
+  const authRoutesSource = fs.readFileSync(path.resolve(process.cwd(), 'api/src/routes/authRoutes.js'), 'utf8');
+  assert.ok(!authRoutesSource.includes('/email-change/request'), 'email-change request route must be removed');
+  assert.ok(!authRoutesSource.includes('/email-change/confirm'), 'email-change confirm route must be removed');
 
-  let storedUser = {
-    _id: userId,
-    name: 'Acme Corp',
-    email: 'old@acme.com',
-    password: passwordHash,
-    role: 'company',
-    roles: ['company'],
-    accountType: 'company',
-    accountStatus: 'active',
-    emailVerified: true,
-    authVersion: 2,
-    refreshTokens: [{ _id: new mongoose.Types.ObjectId(), token: 'old-hash', activeRole: 'company', expiresAt: new Date(Date.now() + 86400000) }],
-    companyProfile: { companyName: 'Acme Corp', contactEmail: 'hr@acme.com' },
-  };
-  let storedOtp = null;
-  let capturedOtpPlain = null;
-  let updatedSelectStr = '';
-  let sessionPushQuery = null;
-
-  t.after(() => {
-    User.findById = originalFindById;
-    User.exists = originalExists;
-    User.findByIdAndUpdate = originalFindByIdAndUpdate;
-    User.updateOne = originalUpdateOne;
-    OtpVerification.findOne = originalOtpFindOne;
-    OtpVerification.findOneAndUpdate = originalOtpFindOneAndUpdate;
-    OtpVerification.updateOne = originalOtpUpdateOne;
-    emailService.sendEmailChangeOtp = originalSendEmailChangeOtp;
-  });
-
-  User.findById = () => ({ select: async () => ({ ...storedUser }) });
-  User.exists = async (query) => (query.email === 'taken@acme.com' ? { _id: 'other' } : null);
-  User.findByIdAndUpdate = (_id, update) => ({
-    select: async (fields) => {
-      updatedSelectStr = fields;
-      storedUser = {
-        ...storedUser,
-        ...update.$set,
-        authVersion: storedUser.authVersion + (update.$inc?.authVersion || 0),
-      };
-      return { ...storedUser };
-    },
-  });
-  User.updateOne = async (query, update) => {
-    sessionPushQuery = query;
-    const pushed = update.$push?.refreshTokens?.$each || [];
-    storedUser.refreshTokens = [...storedUser.refreshTokens, ...pushed];
-    return { modifiedCount: 1 };
-  };
-
-  OtpVerification.findOne = async () => storedOtp;
-  OtpVerification.findOneAndUpdate = async (filter, update) => {
-    if (filter._id) {
-      if (!storedOtp || storedOtp.used) return null;
-      storedOtp = { ...storedOtp, ...update.$set };
-      return storedOtp;
-    }
-    storedOtp = {
-      _id: new mongoose.Types.ObjectId(),
-      target: filter.target,
-      type: filter.type,
-      ...update,
-      updatedAt: new Date(),
-    };
-    return storedOtp;
-  };
-  OtpVerification.updateOne = async (_filter, update) => {
-    if (storedOtp && update.$set) storedOtp = { ...storedOtp, ...update.$set };
-    return { modifiedCount: 1 };
-  };
-  emailService.sendEmailChangeOtp = async ({ to, otp }) => {
-    capturedOtpPlain = otp;
-    assert.strictEqual(to, 'new@acme.com');
-    return { success: true, simulated: true };
-  };
-
-  // Wrong password rejected
-  await assert.rejects(
-    () => userService.requestEmailChange(userId, { newEmail: 'new@acme.com', currentPassword: 'wrong' }),
-    (err) => err.statusCode === 401
-  );
-
-  // Duplicate email rejected
-  await assert.rejects(
-    () => userService.requestEmailChange(userId, { newEmail: 'taken@acme.com', currentPassword: password }),
-    (err) => err.statusCode === 409
-  );
-
-  // Valid request dispatches OTP scoped to userId:newEmail
-  const reqRes = await userService.requestEmailChange(userId, {
-    newEmail: '  New@Acme.com ',
-    currentPassword: password,
-  });
-  assert.strictEqual(reqRes.success, true);
-  assert.strictEqual(reqRes.pendingEmail, 'new@acme.com');
-  assert.match(capturedOtpPlain, /^\d{6}$/);
-  assert.strictEqual(storedOtp.otpHash, digest(capturedOtpPlain));
-  assert.strictEqual(storedOtp.target, `${String(userId).toLowerCase()}:new@acme.com`);
-
-  // Wrong OTP rejected
-  storedOtp.save = async function () { return this; };
-  await assert.rejects(
-    () => userService.confirmEmailChange(userId, { newEmail: 'new@acme.com', otp: '000000' === capturedOtpPlain ? '111111' : '000000' }, { activeRole: 'company' }),
-    (err) => err.statusCode === 400
-  );
-
-  // Valid OTP updates email, increments authVersion, and selects authVersion for new token pair
-  const confirmRes = await userService.confirmEmailChange(
-    userId,
-    { newEmail: 'new@acme.com', otp: capturedOtpPlain },
-    { activeRole: 'company' }
-  );
-  assert.strictEqual(confirmRes.success, true);
-  assert.strictEqual(confirmRes.data.email, 'new@acme.com');
-  assert.ok(confirmRes.data.accessToken);
-  assert.ok(confirmRes.data.refreshToken);
-  assert.strictEqual(confirmRes.data.authVersion, undefined, 'authVersion must be stripped from client response');
-  assert.ok(updatedSelectStr.includes('authVersion'), 'confirmEmailChange must select authVersion before generateTokenPair');
-  assert.strictEqual(sessionPushQuery.authVersion, 3, 'New session must match incremented authVersion');
-  assert.strictEqual(storedOtp.used, true);
+  const apiClientSource = fs.readFileSync(path.resolve(process.cwd(), 'web/src/services/apiClient.js'), 'utf8');
+  assert.ok(!apiClientSource.includes('requestEmailChange'), 'requestEmailChange client method must be removed');
+  assert.ok(!apiClientSource.includes('confirmEmailChange'), 'confirmEmailChange client method must be removed');
 });
 
-test('Company Profile Page JSX: removes Verified Enterprise Partner, dummy metrics, and wires real APIs + separate emails', () => {
+test('Company Profile Page JSX: removes Verified Enterprise Partner, dummy metrics, login email change UI, and keeps contactEmail + real APIs', () => {
   const pagePath = path.resolve(process.cwd(), 'web/src/app/company/profile/page.jsx');
   const source = fs.readFileSync(pagePath, 'utf8');
 
@@ -275,7 +153,8 @@ test('Company Profile Page JSX: removes Verified Enterprise Partner, dummy metri
   assert.ok(source.includes('status=active'), 'Must fetch real active postings');
   assert.ok(source.includes('/applications/company-applications'), 'Must fetch real company applications for hired count');
   assert.ok(source.includes('contactEmail'), 'Must support separate contactEmail');
-  assert.ok(source.includes('authService.requestEmailChange'), 'Must call requestEmailChange for login email updates');
-  assert.ok(source.includes('authService.confirmEmailChange'), 'Must call confirmEmailChange for login email updates');
+  assert.ok(!source.includes('requestEmailChange'), 'Must not call requestEmailChange');
+  assert.ok(!source.includes('confirmEmailChange'), 'Must not call confirmEmailChange');
+  assert.ok(!source.includes('Change Login Email'), 'Must not render Change Login Email action');
   assert.ok(!source.includes('await apiRequest("/auth/me", "PUT", payload);\n    } catch {}'), 'Must not silently swallow PUT /auth/me errors');
 });
