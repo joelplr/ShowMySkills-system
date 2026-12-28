@@ -32,41 +32,57 @@ const MAJOR_CONTRIBUTORS = [
     id: "s-sidharth",
     name: "S. Sidharth",
     image: "/contributors/s-sidharth.png",
+    github: "https://github.com/callmesidhu",
+    linkedin: "https://www.linkedin.com/in/callmesidhu/",
   },
   {
     id: "joel-a-jacob",
     name: "Joel A Jacob",
     image: "/contributors/joel-a-jacob.png",
+    github: "https://github.com/joelplr",
+    linkedin: "https://www.linkedin.com/in/joel-jacob-375738231/",
   },
   {
     id: "akash-nadar",
     name: "Akash Nadar",
     image: "/contributors/akash-nadar.png",
+    github: "https://github.com/akashzone",
+    linkedin: "https://www.linkedin.com/in/akashnadar-dev/",
   },
   {
     id: "krithi-kushwaha",
     name: "Krithi Kushwaha",
     image: null,
+    github: "https://github.com/kritikush29",
+    linkedin: "https://www.linkedin.com/in/kriti-kushwaha-800870243/",
   },
   {
     id: "palla-bindhu",
     name: "Palla Bindhu",
     image: "/contributors/palla-bindhu.jpg.png",
+    github: "https://github.com/bindhu44",
+    linkedin: "https://www.linkedin.com/in/bindhu-latha-palla-5b993932b/",
   },
   {
     id: "priyanshi-bhati",
     name: "Priyanshi Bhati",
     image: "/contributors/priyanshi-bhati.png",
+    github: "https://github.com/priyanshi1311",
+    linkedin: "https://www.linkedin.com/in/priyanshi-1311pr/",
   },
   {
     id: "priyanshu",
     name: "Priyanshu",
     image: "/contributors/priyanshu.png",
+    github: "https://github.com/Priyanshuakbs",
+    linkedin: "https://www.linkedin.com/in/priyanshu-bhati2307/",
   },
   {
     id: "vishnusree",
     name: "VishnuSree",
     image: null,
+    github: "https://github.com/vs-tries-to-code",
+    linkedin: "https://www.linkedin.com/in/vishnusree-n-218481382/",
   },
 ];
 
@@ -783,22 +799,28 @@ export default function AboutPage() {
                   {contributor.name}
                 </h3>
 
-                {/* Non-clickable LinkedIn and GitHub icon placeholders (below name) */}
+                {/* LinkedIn and GitHub profile links (below name) */}
                 <div className="mt-2.5 flex items-center justify-center gap-2">
-                  <span
-                    className="w-8 h-8 rounded-full bg-[#E6F7F3]/70 border border-[#4B9C93]/25 text-[#4B9C93] flex items-center justify-center cursor-default shadow-2xs select-none transition-colors"
-                    title="LinkedIn profile (coming soon)"
-                    aria-label="LinkedIn placeholder"
+                  <a
+                    href={contributor.linkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-8 h-8 rounded-full bg-[#E6F7F3]/70 border border-[#4B9C93]/25 text-[#4B9C93] hover:bg-[#E6F7F3] hover:border-[#4B9C93]/50 flex items-center justify-center shadow-2xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9C93] focus-visible:ring-offset-2"
+                    title={`${contributor.name} on LinkedIn`}
+                    aria-label={`${contributor.name} on LinkedIn`}
                   >
                     <Linkedin className="w-3.5 h-3.5" />
-                  </span>
-                  <span
-                    className="w-8 h-8 rounded-full bg-[#E6F7F3]/70 border border-[#4B9C93]/25 text-[#4B9C93] flex items-center justify-center cursor-default shadow-2xs select-none transition-colors"
-                    title="GitHub profile (coming soon)"
-                    aria-label="GitHub placeholder"
+                  </a>
+                  <a
+                    href={contributor.github}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-8 h-8 rounded-full bg-[#E6F7F3]/70 border border-[#4B9C93]/25 text-[#4B9C93] hover:bg-[#E6F7F3] hover:border-[#4B9C93]/50 flex items-center justify-center shadow-2xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9C93] focus-visible:ring-offset-2"
+                    title={`${contributor.name} on GitHub`}
+                    aria-label={`${contributor.name} on GitHub`}
                   >
                     <Github className="w-3.5 h-3.5" />
-                  </span>
+                  </a>
                 </div>
               </div>
             ))}
