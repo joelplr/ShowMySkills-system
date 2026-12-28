@@ -41,7 +41,7 @@ const MAJOR_CONTRIBUTORS = [
   {
     id: "akash-nadar",
     name: "Akash Nadar",
-    image: null,
+    image: "/contributors/akash-nadar.png",
   },
   {
     id: "krithi-kushwaha",
@@ -61,7 +61,7 @@ const MAJOR_CONTRIBUTORS = [
   {
     id: "priyanshu",
     name: "Priyanshu",
-    image: null,
+    image: "/contributors/priyanshu.png",
   },
   {
     id: "vishnusree",
