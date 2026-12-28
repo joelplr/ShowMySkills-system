@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Users,
@@ -16,6 +17,9 @@ import {
   Rocket,
   GraduationCap,
   Code2,
+  User,
+  Linkedin,
+  Github,
 } from "lucide-react";
 import {
   getUserDashboardPath,
@@ -23,10 +27,127 @@ import {
   useAuth,
 } from "@/hooks/useAuth";
 
+const MAJOR_CONTRIBUTORS = [
+  {
+    id: "s-sidharth",
+    name: "S. Sidharth",
+    image: "/contributors/s-sidharth.png",
+    github: "https://github.com/callmesidhu",
+    linkedin: "https://www.linkedin.com/in/callmesidhu/",
+  },
+  {
+    id: "joel-a-jacob",
+    name: "Joel A Jacob",
+    image: "/contributors/joel-a-jacob.png",
+    github: "https://github.com/joelplr",
+    linkedin: "https://www.linkedin.com/in/joel-jacob-375738231/",
+  },
+  {
+    id: "akash-nadar",
+    name: "Akash Nadar",
+    image: "/contributors/akash-nadar.png",
+    github: "https://github.com/akashzone",
+    linkedin: "https://www.linkedin.com/in/akashnadar-dev/",
+  },
+  {
+    id: "krithi-kushwaha",
+    name: "Krithi Kushwaha",
+    image: null,
+    github: "https://github.com/kritikush29",
+    linkedin: "https://www.linkedin.com/in/kriti-kushwaha-800870243/",
+  },
+  {
+    id: "palla-bindhu",
+    name: "Palla Bindhu",
+    image: "/contributors/palla-bindhu.jpg.png",
+    github: "https://github.com/bindhu44",
+    linkedin: "https://www.linkedin.com/in/bindhu-latha-palla-5b993932b/",
+  },
+  {
+    id: "priyanshi-bhati",
+    name: "Priyanshi Bhati",
+    image: "/contributors/priyanshi-bhati.png",
+    github: "https://github.com/priyanshi1311",
+    linkedin: "https://www.linkedin.com/in/priyanshi-1311pr/",
+  },
+  {
+    id: "priyanshu",
+    name: "Priyanshu",
+    image: "/contributors/priyanshu.png",
+    github: "https://github.com/Priyanshuakbs",
+    linkedin: "https://www.linkedin.com/in/priyanshu-bhati2307/",
+  },
+  {
+    id: "vishnusree",
+    name: "VishnuSree",
+    image: null,
+    github: "https://github.com/vs-tries-to-code",
+    linkedin: "https://www.linkedin.com/in/vishnusree-n-218481382/",
+  },
+];
+
+function shuffleContributors(list) {
+  const array = [...list];
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}
+
+function ContributorPhoto({ name, image, isActive, onToggle, onClearActive }) {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [image]);
+
+  if (!image || hasError) {
+    return (
+      <div className="w-full aspect-square rounded-xl overflow-hidden mb-3.5 bg-[#E6F7F3] border border-[#4B9C93]/20 flex items-center justify-center relative shadow-inner">
+        <div className="w-full h-full flex items-center justify-center bg-[#E6F7F3] text-[#4B9C93]">
+          <User className="w-14 h-14 sm:w-16 sm:h-16 text-[#4B9C93]/60" strokeWidth={1.5} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={isActive}
+      aria-label={isActive ? `Show ${name} photo in grayscale` : `Show ${name} photo in color`}
+      className="w-full aspect-square rounded-xl overflow-hidden mb-3.5 bg-[#E6F7F3] border border-[#4B9C93]/20 flex items-center justify-center relative shadow-inner cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9C93] focus-visible:ring-offset-2"
+    >
+      <img
+        src={image}
+        alt={name}
+        onError={() => {
+          setHasError(true);
+          if (isActive) onClearActive?.();
+        }}
+        className={`w-full h-full object-cover object-top filter transition-all duration-300 motion-reduce:transition-none motion-reduce:transform-none ${
+          isActive
+            ? "grayscale-0 contrast-100 scale-105"
+            : "grayscale contrast-[1.02] group-hover:grayscale-0 group-hover:contrast-100 group-hover:scale-105"
+        }`}
+      />
+    </button>
+  );
+}
+
 export default function AboutPage() {
   const { user, authResolved, hasSession } = useAuth();
   const accountPath = getUserDashboardPath(user);
   const internshipsPath = getUserInternshipsPath(user);
+
+  const [contributors, setContributors] = useState(MAJOR_CONTRIBUTORS);
+  const [activeContributorId, setActiveContributorId] = useState(null);
+
+  useEffect(() => {
+    setContributors(shuffleContributors(MAJOR_CONTRIBUTORS));
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#4B9C93] flex flex-col font-sans selection:text-white">
@@ -622,6 +743,87 @@ export default function AboutPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ──── Section 7: Major Contributors ──── */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#F4FAF8] via-[#FAFDFB] to-white py-14 sm:py-20 px-4 sm:px-8 md:px-12 lg:px-20 border-b border-gray-200/80">
+        {/* Subtle decorative ambient green/teal accents */}
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-full pointer-events-none overflow-hidden opacity-60">
+          <div className="absolute -top-24 left-1/4 w-96 h-96 bg-[#4B9C93]/10 rounded-full blur-3xl" />
+          <div className="absolute top-1/2 right-1/4 w-80 h-80 bg-[#10B981]/10 rounded-full blur-3xl" />
+        </div>
+
+        <div className="relative max-w-6xl mx-auto">
+          {/* Section Header */}
+          <div className="text-center max-w-2xl mx-auto">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E6F7F3] border border-[#4B9C93]/20 text-[#0D9488] text-xs font-bold uppercase tracking-wider mb-2 shadow-2xs">
+              <Users className="w-3.5 h-3.5 text-[#0D9488]" />
+              <span>Our Team</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-[#101828] tracking-tight">
+              Major Contributors
+            </h2>
+            <p className="mt-2 text-[#4A5565] text-xs sm:text-sm md:text-base">
+              The builders and creators behind the ShowMySkills platform.
+            </p>
+          </div>
+
+          {/* Contributors Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6 mt-8 sm:mt-12 max-w-sm sm:max-w-none mx-auto">
+            {contributors.map((contributor) => (
+              <div
+                key={contributor.id}
+                className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-[#4B9C93]/40 transition-all flex flex-col items-center text-center group"
+              >
+                {/* Square/Rectangular Photo Area */}
+                <ContributorPhoto
+                  name={contributor.name}
+                  image={contributor.image}
+                  isActive={activeContributorId === contributor.id}
+                  onToggle={() =>
+                    setActiveContributorId((prev) =>
+                      prev === contributor.id ? null : contributor.id
+                    )
+                  }
+                  onClearActive={() =>
+                    setActiveContributorId((prev) =>
+                      prev === contributor.id ? null : prev
+                    )
+                  }
+                />
+
+                {/* Contributor Name (directly below image) */}
+                <h3 className="text-base sm:text-lg font-bold text-[#101828] tracking-tight leading-snug">
+                  {contributor.name}
+                </h3>
+
+                {/* LinkedIn and GitHub profile links (below name) */}
+                <div className="mt-2.5 flex items-center justify-center gap-2">
+                  <a
+                    href={contributor.linkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-8 h-8 rounded-full bg-[#E6F7F3]/70 border border-[#4B9C93]/25 text-[#4B9C93] hover:bg-[#E6F7F3] hover:border-[#4B9C93]/50 flex items-center justify-center shadow-2xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9C93] focus-visible:ring-offset-2"
+                    title={`${contributor.name} on LinkedIn`}
+                    aria-label={`${contributor.name} on LinkedIn`}
+                  >
+                    <Linkedin className="w-3.5 h-3.5" />
+                  </a>
+                  <a
+                    href={contributor.github}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-8 h-8 rounded-full bg-[#E6F7F3]/70 border border-[#4B9C93]/25 text-[#4B9C93] hover:bg-[#E6F7F3] hover:border-[#4B9C93]/50 flex items-center justify-center shadow-2xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9C93] focus-visible:ring-offset-2"
+                    title={`${contributor.name} on GitHub`}
+                    aria-label={`${contributor.name} on GitHub`}
+                  >
+                    <Github className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>

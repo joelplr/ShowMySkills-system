@@ -63,7 +63,7 @@ const PUBLIC_PROFILE_FIELDS = [
   'githubUrl linkedinUrl openToWorkMessage createdAt updatedAt',
   'companyProfile.companyName companyProfile.logo companyProfile.tagline companyProfile.aboutCompany',
   'companyProfile.establishedYear companyProfile.industryType companyProfile.companySize',
-  'companyProfile.website companyProfile.linkedin companyProfile.awards companyProfile.certifications',
+  'companyProfile.website companyProfile.linkedin companyProfile.contactEmail companyProfile.awards companyProfile.certifications',
   'collegeProfile.collegeName collegeProfile.aboutCollege collegeProfile.establishedYear',
   'collegeProfile.collegeType collegeProfile.pincode collegeProfile.departments collegeProfile.courses',
   'collegeProfile.numberOfStudents collegeProfile.numberOfDepartments collegeProfile.placementRate',
@@ -77,7 +77,7 @@ export const DIRECTORY_PROFILE_FIELDS = [
   'achievements metrics reputationScore starCount topPercentile completionPercentage portfolioUrl githubUrl linkedinUrl',
   'openToWorkMessage createdAt updatedAt',
   'companyProfile.companyName companyProfile.tagline companyProfile.industryType companyProfile.companySize',
-  'companyProfile.website companyProfile.logo collegeProfile.collegeName collegeProfile.collegeType',
+  'companyProfile.website companyProfile.logo companyProfile.contactEmail collegeProfile.collegeName collegeProfile.collegeType',
   'collegeProfile.website collegeProfile.logo',
 ].join(' ');
 
@@ -1427,6 +1427,15 @@ export const userService = {
 
     if (safeData.github !== undefined && updateData.githubUrl === undefined) updateData.githubUrl = safeData.github;
     if (safeData.linkedin !== undefined && updateData.linkedinUrl === undefined) updateData.linkedinUrl = safeData.linkedin;
+    if (safeData.contactEmail !== undefined) {
+      updateData['companyProfile.contactEmail'] =
+        safeData.contactEmail === null ? '' : String(safeData.contactEmail).trim().toLowerCase();
+    } else if (updateData['companyProfile.contactEmail'] !== undefined) {
+      updateData['companyProfile.contactEmail'] =
+        updateData['companyProfile.contactEmail'] === null
+          ? ''
+          : String(updateData['companyProfile.contactEmail']).trim().toLowerCase();
+    }
     if (safeData.department !== undefined && updateData.branch === undefined) updateData.branch = safeData.department;
     if (safeData.about !== undefined && updateData.bio === undefined) updateData.bio = safeData.about;
     if (safeData.collegeName !== undefined && updateData.college === undefined) updateData.college = safeData.collegeName;

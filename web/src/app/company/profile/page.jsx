@@ -50,7 +50,10 @@ const COMPANY_COMPLETION_CRITERIA = [
 const computeCompanyCompletion = (profile = {}) => {
   const checks = COMPANY_COMPLETION_CRITERIA.map((item) => ({
     ...item,
-    complete: Boolean(String(profile[item.key] || "").trim()),
+    complete:
+      item.key === "email"
+        ? Boolean(String(profile.contactEmail || profile.email || "").trim())
+        : Boolean(String(profile[item.key] || "").trim()),
   }));
   const percentage = Math.min(
     100,
@@ -94,13 +97,14 @@ const initialCompanyData = {
   location: "",
   website: "",
   email: "",
+  contactEmail: "",
   phone: "",
   about: "",
   stats: [
-    { label: "Active Postings", value: "0 Roles" },
-    { label: "Interns Hired", value: "0 Candidates" },
-    { label: "PPO Conversion", value: "0% Rate" },
-    { label: "Rating", value: "5.0 / 5.0" },
+    { label: "Active Postings", value: "—" },
+    { label: "Interns Hired", value: "—" },
+    { label: "PPO Conversion", value: "N/A", note: "Not tracked yet" },
+    { label: "Rating", value: "N/A", note: "No ratings yet" },
   ],
   techStack: [],
   perks: [],
@@ -126,7 +130,7 @@ export default function CompanyProfilePage() {
     companySize: company.companySize,
     location: company.location,
     website: company.website,
-    email: company.email,
+    contactEmail: company.contactEmail,
     phone: company.phone,
     about: company.about,
   });
@@ -144,95 +148,125 @@ export default function CompanyProfilePage() {
 
   useEffect(() => {
     let isMounted = true;
-    authService.getCurrentUser(null).then((user) => {
-      if (isMounted && user) {
-        const logo = user.companyProfile?.logo || user.profileIcon || "";
-        const name = user.companyProfile?.companyName || user.name || "";
-        const resolvedLogo = resolveKnownCompanyLogo(logo, name, user.username);
-        const tagline = user.companyProfile?.tagline || user.headline || "";
-        const email = user.email || "";
-        const location = user.location || "";
-        const website = user.companyProfile?.website || user.website || "";
-        const about = user.companyProfile?.aboutCompany || user.bio || "";
-        const phone = user.phone || "";
-        const handle = user.username || slugifyCompanyHandle(name);
-        setCompanyUsername(handle);
-        const establishedYear =
-          user.companyProfile?.establishedYear !== undefined &&
-          user.companyProfile.establishedYear !== null
-            ? String(user.companyProfile.establishedYear)
-            : "";
-        const companySize = user.companyProfile?.companySize || "";
-        const verified =
-          user.companyProfile?.isVerified !== undefined
-            ? user.companyProfile.isVerified
-            : false;
+    authService.getCurrentUser(null).then(async (user) => {
+      if (!isMounted || !user) return;
+      const userId = user._id || user.id;
+      const logo = user.companyProfile?.logo || user.profileIcon || "";
+      const name = user.companyProfile?.companyName || user.name || "";
+      const resolvedLogo = resolveKnownCompanyLogo(logo, name, user.username);
+      const tagline = user.companyProfile?.tagline || user.headline || "";
+      const email = user.email || "";
+      const contactEmail = user.companyProfile?.contactEmail || "";
+      const location = user.location || "";
+      const website = user.companyProfile?.website || user.website || "";
+      const about = user.companyProfile?.aboutCompany || user.bio || "";
+      const phone = user.phone || "";
+      const handle = user.username || slugifyCompanyHandle(name);
+      setCompanyUsername(handle);
+      const establishedYear =
+        user.companyProfile?.establishedYear !== undefined &&
+        user.companyProfile.establishedYear !== null
+          ? String(user.companyProfile.establishedYear)
+          : "";
+      const companySize = user.companyProfile?.companySize || "";
+      const verified =
+        user.companyProfile?.isVerified !== undefined
+          ? user.companyProfile.isVerified
+          : false;
 
-        const matchedRange = normalizeRange(companySize);
-        if (matchedRange) {
-          setEmployeeCountType("range");
-          setSelectedRange(matchedRange);
-          setExactCount("");
-        } else if (companySize && /^\d+$/.test(companySize.replace(/ employees?/i, "").trim())) {
-          setEmployeeCountType("exact");
-          setSelectedRange("");
-          setExactCount(companySize.replace(/ employees?/i, "").trim());
-        }
+      const matchedRange = normalizeRange(companySize);
+      if (matchedRange) {
+        setEmployeeCountType("range");
+        setSelectedRange(matchedRange);
+        setExactCount("");
+      } else if (companySize && /^\d+$/.test(companySize.replace(/ employees?/i, "").trim())) {
+        setEmployeeCountType("exact");
+        setSelectedRange("");
+        setExactCount(companySize.replace(/ employees?/i, "").trim());
+      }
 
-        setCompany((prev) => ({
-          ...prev,
-          name: name || prev.name,
-          tagline: tagline || prev.tagline,
-          logo: resolvedLogo !== undefined ? resolvedLogo : prev.logo,
-          verified: verified ?? prev.verified,
-          email: email || prev.email,
-          location: location || prev.location,
-          website: website || prev.website,
-          about: about || prev.about,
-          phone: phone || prev.phone,
-          establishedYear: establishedYear,
-          companySize: companySize,
-        }));
-        setFormData((prev) => ({
-          ...prev,
-          name: name || prev.name,
-          tagline: tagline || prev.tagline,
-          logo: resolvedLogo !== undefined ? resolvedLogo : prev.logo,
-          email: email || prev.email,
-          location: location || prev.location,
-          website: website || prev.website,
-          about: about || prev.about,
-          phone: phone || prev.phone,
-          establishedYear: establishedYear,
-          companySize: companySize,
-        }));
+      setCompany((prev) => ({
+        ...prev,
+        name: name || prev.name,
+        tagline: tagline || prev.tagline,
+        logo: resolvedLogo !== undefined ? resolvedLogo : prev.logo,
+        verified: verified ?? prev.verified,
+        email: email || prev.email,
+        contactEmail,
+        location: location || prev.location,
+        website: website || prev.website,
+        about: about || prev.about,
+        phone: phone || prev.phone,
+        establishedYear: establishedYear,
+        companySize: companySize,
+      }));
+      setFormData((prev) => ({
+        ...prev,
+        name: name || prev.name,
+        tagline: tagline || prev.tagline,
+        logo: resolvedLogo !== undefined ? resolvedLogo : prev.logo,
+        contactEmail,
+        location: location || prev.location,
+        website: website || prev.website,
+        about: about || prev.about,
+        phone: phone || prev.phone,
+        establishedYear: establishedYear,
+        companySize: companySize,
+      }));
 
-        const ownerId = user._id || user.id;
-        if (ownerId) {
-          internshipService
-            .list({ postedBy: ownerId, status: "active", limit: 30 })
-            .then((jobs) => {
-              if (!isMounted || !Array.isArray(jobs)) return;
-              const mappedJobs = jobs.map((job) => ({
-                id: String(job._id || job.id),
-                title: job.role || "Internship Role",
-                type: job.employmentType || "Internship",
-                location: formatLocation(job.location, job.mode) || formatWorkMode(job.mode),
-                duration: job.duration || "Flexible",
-                stipend: formatStipend(job),
-                applicants: Number(job.applicantsCount || 0),
-              }));
-              setCompany((prev) => ({
-                ...prev,
-                activeJobs: mappedJobs,
-                stats: prev.stats.map((st, idx) =>
-                  idx === 0 ? { ...st, value: `${mappedJobs.length} Roles` } : st
-                ),
-              }));
-            })
-            .catch(() => {});
+      // Fetch real company metrics (active postings & hired interns)
+      let activePostingsValue = "—";
+      let hiredValue = "—";
+      let activeJobs = [];
+
+      if (userId) {
+        try {
+          const internshipsRes = await apiRequest(
+            `/internships?postedBy=${encodeURIComponent(userId)}&status=active&limit=50`,
+            "GET"
+          );
+          const list = Array.isArray(internshipsRes?.data) ? internshipsRes.data : [];
+          const totalActive =
+            typeof internshipsRes?.pagination?.total === "number"
+              ? internshipsRes.pagination.total
+              : list.length;
+          activePostingsValue = `${totalActive} ${totalActive === 1 ? "Role" : "Roles"}`;
+          activeJobs = list.map((job) => ({
+            id: String(job._id || job.id),
+            title: job.role || job.title || "Internship Role",
+            type: job.employmentType || job.jobType || "Internship",
+            location: formatLocation(job.location, job.mode) || formatWorkMode(job.mode),
+            duration: job.duration || "Flexible",
+            stipend: formatStipend(job),
+            applicants: Number(job.applicantsCount || 0),
+          }));
+        } catch {
+          activePostingsValue = "—";
         }
       }
+
+      try {
+        const appsRes = await apiRequest("/applications/company-applications", "GET");
+        const apps = Array.isArray(appsRes?.data) ? appsRes.data : [];
+        const hiredCount = apps.filter((app) =>
+          ["hired", "accepted"].includes(String(app?.status || "").toLowerCase())
+        ).length;
+        hiredValue = `${hiredCount} ${hiredCount === 1 ? "Candidate" : "Candidates"}`;
+      } catch {
+        hiredValue = "—";
+      }
+
+      if (!isMounted) return;
+      setCompany((prev) => ({
+        ...prev,
+        activeJobs,
+        stats: [
+          { label: "Active Postings", value: activePostingsValue },
+          { label: "Interns Hired", value: hiredValue },
+          { label: "PPO Conversion", value: "N/A", note: "Not tracked yet" },
+          { label: "Rating", value: "N/A", note: "No ratings yet" },
+        ],
+      }));
     });
     return () => {
       isMounted = false;
@@ -268,12 +302,13 @@ export default function CompanyProfilePage() {
         logo: company.logo,
         location: company.location,
         website: company.website,
-        email: company.email,
+        contactEmail: company.contactEmail || "",
         phone: company.phone,
         about: company.about,
         establishedYear: company.establishedYear || "",
         companySize: company.companySize || "",
       });
+      setSaveError("");
       setLogoError("");
       setLogoSuccess("");
       setSaveError("");
@@ -291,12 +326,13 @@ export default function CompanyProfilePage() {
       logo: company.logo,
       location: company.location,
       website: company.website,
-      email: company.email,
+      contactEmail: company.contactEmail || "",
       phone: company.phone,
       about: company.about,
       establishedYear: company.establishedYear || "",
       companySize: company.companySize || "",
     });
+    setSaveError("");
     setLogoError("");
     setLogoSuccess("");
     setSaveError("");
@@ -389,6 +425,7 @@ export default function CompanyProfilePage() {
     const trimmedAbout = String(formData.about || "").trim();
     const trimmedLogo = String(formData.logo || "").trim();
 
+    const trimmedContactEmail = String(formData.contactEmail || "").trim().toLowerCase();
     const parsedYear = formData.establishedYear ? Number(formData.establishedYear) : null;
     const payload = {
       name: trimmedName,
@@ -397,6 +434,7 @@ export default function CompanyProfilePage() {
       phone: trimmedPhone,
       bio: trimmedAbout,
       logo: trimmedLogo,
+      contactEmail: trimmedContactEmail,
       establishedYear: parsedYear,
       companySize: finalCompanySize,
       companyProfile: {
@@ -405,6 +443,7 @@ export default function CompanyProfilePage() {
         website: trimmedWebsite,
         aboutCompany: trimmedAbout,
         logo: trimmedLogo,
+        contactEmail: trimmedContactEmail,
         establishedYear: parsedYear,
         companySize: finalCompanySize,
       },
@@ -425,6 +464,10 @@ export default function CompanyProfilePage() {
             : savedUser?.profileIcon ?? trimmedLogo,
         location: savedUser?.location ?? trimmedLocation,
         website: savedCompanyProfile.website ?? trimmedWebsite,
+        contactEmail:
+          savedCompanyProfile.contactEmail !== undefined
+            ? savedCompanyProfile.contactEmail
+            : trimmedContactEmail,
         phone: savedUser?.phone ?? trimmedPhone,
         about: savedCompanyProfile.aboutCompany || savedUser?.bio || trimmedAbout,
         establishedYear:
@@ -437,6 +480,7 @@ export default function CompanyProfilePage() {
       setCompany((prev) => ({
         ...prev,
         ...nextState,
+        email: savedUser?.email || prev.email,
       }));
       setFormData((prev) => ({
         ...prev,
@@ -518,12 +562,7 @@ export default function CompanyProfilePage() {
               </div>
 
               {/* Banner Top Row */}
-              <div className="relative z-10 flex items-center justify-between gap-3">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-xs font-semibold border border-white/20">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Verified Enterprise Partner</span>
-                </div>
-
+              <div className="relative z-10 flex items-center justify-end gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {publicHandle && !isEditing && (
                     <>
@@ -758,6 +797,9 @@ export default function CompanyProfilePage() {
                   <div key={i} className="text-center py-1">
                     <p className="text-base sm:text-lg font-extrabold text-gray-900">{st.value}</p>
                     <p className="text-xs text-gray-500 font-medium">{st.label}</p>
+                    {st.note && (
+                      <p className="text-[10px] text-gray-400 font-normal mt-0.5">{st.note}</p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -853,6 +895,13 @@ export default function CompanyProfilePage() {
                 Update Organization Profile
               </h3>
 
+              {saveError && (
+                <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                  <span>{saveError}</span>
+                </div>
+              )}
+
               {logoError && (
                 <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
@@ -918,14 +967,26 @@ export default function CompanyProfilePage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-700">Recruitment Email</label>
+                  <label className="text-xs font-semibold text-gray-700">
+                    Contact / Recruitment Email <span className="text-gray-400 font-normal">(Public)</span>
+                  </label>
                   <input
                     type="email"
-                    value={formData.email}
-                    readOnly
-                    disabled
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-gray-500 text-sm focus:outline-none cursor-not-allowed"
+                    placeholder={company.email || "recruitment@company.com"}
+                    value={formData.contactEmail}
+                    onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-[#4B9C93]"
                   />
+                  <p className="text-[11px] text-gray-400">
+                    Shown on your public profile. Leave blank to fall back to your login email.
+                  </p>
+                </div>
+                <div className="space-y-1 sm:col-span-2 rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
+                  <p className="text-xs font-semibold text-gray-700">Account Login Email</p>
+                  <p className="text-xs text-gray-500">{company.email || "Not set"}</p>
+                  <p className="text-[11px] text-gray-400">
+                    Used as your account&apos;s verification identity and cannot be changed here.
+                  </p>
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-semibold text-gray-700">Contact Phone</label>
@@ -1141,9 +1202,9 @@ export default function CompanyProfilePage() {
                   <div className="space-y-3 text-xs sm:text-sm text-gray-700">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Mail className="w-4 h-4 text-[#4B9C93] shrink-0" />
-                      {company.email ? (
-                        <a href={`mailto:${company.email}`} className="hover:underline truncate">
-                          {company.email}
+                      {company.contactEmail || company.email ? (
+                        <a href={`mailto:${company.contactEmail || company.email}`} className="hover:underline truncate">
+                          {company.contactEmail || company.email}
                         </a>
                       ) : (
                         <span className="text-gray-400">Contact via portal</span>
