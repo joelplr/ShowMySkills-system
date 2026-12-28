@@ -3,6 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Star, Zap, FileText, MessageCircle } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  ParallaxFloat,
+  StaggerContainer,
+  StaggerItem,
+} from "@/components/ScrollReveal";
 import {
   getUserDashboardPath,
   getUserInternshipsPath,
@@ -27,7 +33,7 @@ export default function LandingPage() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-[#4B9C93] flex flex-col justify-between items-center p-6 pb-4 sm:pb-10 px-2.5 sm:px-6 md:px-12 overflow-x-hidden">
+    <main className="min-h-dvh sm:h-dvh sm:overflow-hidden bg-[#4B9C93] flex flex-col justify-between items-center p-3 sm:p-5 md:p-6 px-2.5 sm:px-6 md:px-12 overflow-x-hidden">
       {/* Top Navigation */}
       <nav className="flex w-full items-center justify-between px-1 sm:px-2 relative z-20 mb-2 sm:mb-2">
         {/* Left side: Logo on desktop, GitHub Star badge on mobile */}
@@ -122,7 +128,7 @@ export default function LandingPage() {
       </nav>
 
       {/* Main Hero Card Container */}
-      <div className="relative w-full flex-1 bg-[#F7F9F9] border-t border-[#E2E8F0] shadow-[0_4px_25px_rgba(0,0,0,0.03)] rounded-[24px] sm:rounded-[36px] md:rounded-[44px] overflow-hidden flex flex-col justify-center items-center py-6 sm:py-12 md:py-14 px-3 sm:px-8">
+      <div className="relative w-full flex-1 min-h-0 bg-[#F7F9F9] border-t border-[#E2E8F0] shadow-[0_4px_25px_rgba(0,0,0,0.03)] rounded-[24px] sm:rounded-[36px] md:rounded-[44px] overflow-hidden flex flex-col justify-center items-center py-5 sm:py-6 md:py-8 px-3 sm:px-8">
         
         {/* Floating Doodles & Background Elements */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none select-none">
@@ -165,72 +171,109 @@ export default function LandingPage() {
         </div>
 
         {/* Hero Center Text Content */}
-        <div className="relative z-20 max-w-3xl mx-auto px-2 sm:px-4 text-center flex flex-col items-center my-auto">
+        <StaggerContainer
+          stagger={0.09}
+          className="relative z-20 max-w-3xl mx-auto px-2 sm:px-4 pb-28 sm:pb-0 text-center flex flex-col items-center my-auto"
+        >
           {/* Logo above ShowMySkills - visible on mobile only */}
-          <Link href="/" className="sm:hidden mb-2 flex items-center justify-center">
-            <img
-              src="/logo.png"
-              alt="ShowMySkills Logo"
-              className="h-24 w-auto object-contain drop-shadow-xs"
-            />
-          </Link>
+          <StaggerItem>
+            <Link href="/" className="sm:hidden mb-2 flex items-center justify-center">
+              <img
+                src="/logo.png"
+                alt="ShowMySkills Logo"
+                className="h-24 w-auto object-contain drop-shadow-xs"
+              />
+            </Link>
+          </StaggerItem>
 
           {/* Main Brand */}
-          <div className="inline-flex items-baseline justify-center relative mb-2 sm:mb-2.5">
-            <span className="text-4xl xs:text-5xl sm:text-5xl md:text-5xl lg:text-[4rem] font-extrabold tracking-tight text-[#4B9C93]">
-              ShowMySkills
-            </span>
-          </div>
-
-  
+          <StaggerItem>
+            <div className="flex flex-col items-center justify-center mb-2 sm:mb-2.5">
+              <span className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-[#4B9C93]/25 bg-[#E6F7F3] px-3 py-1 text-[11px] sm:text-xs font-semibold text-[#0F5A51]">
+                Open Source • Apache 2.0
+              </span>
+              <span className="text-4xl xs:text-5xl sm:text-5xl md:text-5xl lg:text-[4rem] font-extrabold tracking-tight text-[#4B9C93]">
+                ShowMySkills
+              </span>
+            </div>
+          </StaggerItem>
 
           {/* 3-Line Core Catchphrase */}
-          <h1 className="text-2xl xs:text-2xl sm:text-3.5xl md:text-4xl lg:text-[3.1rem] font-bold text-[#181E29] leading-[1.25] sm:leading-[1.15] tracking-tight mb-3 sm:mb-4">
-            <span className="block">Build your profile</span>
-            <span className="block">Discover opportunities</span>
-            <span className="block">Connect with people</span>
-          </h1>
+          <StaggerItem>
+            <h1 className="text-2xl xs:text-2xl sm:text-3.5xl md:text-4xl lg:text-[3.1rem] font-bold text-[#181E29] leading-[1.25] sm:leading-[1.15] tracking-tight mb-3 sm:mb-4">
+              <span className="block">Build your profile</span>
+              <span className="block">Discover opportunities</span>
+              <span className="block">Connect with people</span>
+            </h1>
+          </StaggerItem>
 
           {/* Value Proposition Description */}
-          <p className="text-xs sm:text-sm md:text-[15.5px] text-gray-600 max-w-[700px] mx-auto mb-5 sm:mb-7 leading-relaxed font-normal px-2">
-            Showcase your skills, explore internship opportunities, connect directly with talented people, and get discovered by companies. Everything you need to take your career forward, in one open platform.
-          </p>
+          <StaggerItem>
+            <p className="text-xs sm:text-sm md:text-[15.5px] text-gray-600 max-w-[700px] mx-auto mb-5 sm:mb-7 leading-relaxed font-normal px-2">
+              Showcase your skills, explore internship opportunities, connect directly with talented people, and get discovered by companies. Free &amp; open source under Apache License 2.0—contribute or self-host on{" "}
+              <a
+                href="https://github.com/xyphx/ShowMySkills-system"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#4B9C93] hover:underline"
+              >
+                GitHub
+              </a>
+              .
+            </p>
+          </StaggerItem>
 
           {/* Call to Action Buttons */}
-          <div className="flex flex-row items-center justify-center gap-3.5 sm:gap-5">
-            <Link
-              href="/about"
-              className="cursor-pointer bg-white hover:bg-slate-50 active:scale-95 text-[#181E29] border border-gray-900 px-7 sm:px-11 py-2.5 sm:py-3 rounded-full text-sm sm:text-lg font-semibold transition-all shadow-xs"
-            >
-              More
-            </Link>
-            <Link
-              href={hasSession ? accountPath : internshipsPath}
-              id="landing-get-started-btn"
-              className="cursor-pointer bg-[#4B9C93] hover:bg-[#3d867e] active:scale-95 text-white px-6 sm:px-9 py-2.5 sm:py-3 rounded-full text-sm sm:text-lg font-semibold transition-all shadow-xs"
-            >
-              {hasSession ? "My Dashboard" : "Get Started"}
-            </Link>
-          </div>
-        </div>
+          <StaggerItem>
+            <div className="flex flex-row flex-wrap items-center justify-center gap-3 sm:gap-5">
+              <Link
+                href="/about"
+                className="cursor-pointer bg-white hover:bg-slate-50 active:scale-95 text-[#181E29] border border-gray-900 px-5 sm:px-11 py-2.5 sm:py-3 rounded-full text-sm sm:text-lg font-semibold transition-all shadow-xs whitespace-nowrap"
+              >
+                More
+              </Link>
+              <Link
+                href={hasSession ? accountPath : internshipsPath}
+                id="landing-get-started-btn"
+                className="cursor-pointer bg-[#4B9C93] hover:bg-[#3d867e] active:scale-95 text-white px-5 sm:px-9 py-2.5 sm:py-3 rounded-full text-sm sm:text-lg font-semibold transition-all shadow-xs whitespace-nowrap"
+              >
+                {hasSession ? "My Dashboard" : "Get Started"}
+              </Link>
+            </div>
+          </StaggerItem>
+        </StaggerContainer>
 
         {/* Bottom Left Illustration - Coder */}
-        <div className="absolute bottom-0 left-0 sm:left-4 md:left-6 lg:left-8 z-10 pointer-events-none select-none">
-          <img
-            src="/LandingPage/coder.png"
-            alt="Developer coding at desk"
-            className="w-52 xs:w-60 sm:w-64 md:w-72 lg:w-80 object-contain drop-shadow-xs"
-          />
-        </div>
+        <motion.div
+          initial={{ opacity: 0, x: -24, y: 16 }}
+          animate={{ opacity: 1, x: 0, y: 0 }}
+          transition={{ duration: 0.65, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="absolute bottom-0 left-0 sm:left-4 md:left-6 lg:left-8 z-10 pointer-events-none select-none"
+        >
+          <ParallaxFloat yRange={16} floatDistance={6}>
+            <img
+              src="/LandingPage/coder.png"
+              alt="Developer coding at desk"
+              className="w-32 sm:w-64 md:w-72 lg:w-80 object-contain drop-shadow-xs"
+            />
+          </ParallaxFloat>
+        </motion.div>
 
         {/* Bottom Right Illustration - Ideaman */}
-        <div className="absolute -bottom-2 sm:-bottom-10 md:-bottom-11 lg:-bottom-12 xl:-bottom-13 right-0 sm:right-4 md:right-6 lg:right-8 z-10 pointer-events-none select-none">
-          <img
-            src="/LandingPage/ideaman.png"
-            alt="Creative idea generator"
-            className="h-44 xs:h-52 sm:h-74 md:h-84 lg:h-[390px] xl:h-[420px] max-h-[38vh] sm:max-h-[50vh] w-auto object-contain drop-shadow-xs"
-          />
-        </div>
+        <motion.div
+          initial={{ opacity: 0, x: 24, y: 16 }}
+          animate={{ opacity: 1, x: 0, y: 0 }}
+          transition={{ duration: 0.65, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="absolute -bottom-2 sm:-bottom-10 md:-bottom-11 lg:-bottom-12 xl:-bottom-13 right-0 sm:right-4 md:right-6 lg:right-8 z-10 pointer-events-none select-none"
+        >
+          <ParallaxFloat yRange={18} floatDistance={7}>
+            <img
+              src="/LandingPage/ideaman.png"
+              alt="Creative idea generator"
+              className="h-28 sm:h-74 md:h-84 lg:h-[390px] xl:h-[420px] max-h-[30vh] sm:max-h-[50vh] w-auto object-contain drop-shadow-xs"
+            />
+          </ParallaxFloat>
+        </motion.div>
       </div>
     </main>
   );

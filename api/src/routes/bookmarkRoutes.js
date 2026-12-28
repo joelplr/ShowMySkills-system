@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { bookmarkController } from '../controllers/bookmarkController.js';
-import { authMiddleware } from '../middleware/authMiddleware.js';
+import { authMiddleware, requireActiveRole } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
@@ -79,7 +79,7 @@ router.get('/', bookmarkController.getMyBookmarks);
  *       401:
  *         description: Unauthorized - Bearer token required
  */
-router.post('/internships/:id', bookmarkController.toggleInternship);
+router.post('/internships/:id', requireActiveRole('student'), bookmarkController.toggleInternship);
 
 /**
  * @openapi

@@ -70,6 +70,7 @@ export default function StudentApplicationsPage() {
   const [sortBy, setSortBy] = useState("recently_applied");
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [expandedAppId, setExpandedAppId] = useState(null);
 
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
@@ -140,10 +141,17 @@ export default function StudentApplicationsPage() {
               interviewDate: app.interviewDate || null,
               interviewTimestamp,
               stageNotes: app.notes || "Application submitted successfully.",
+              recruiterId: internObj?.postedBy?._id || internObj?.postedBy?.id ||
+                (typeof internObj?.postedBy === "string" ? internObj.postedBy : "") ||
+                app.company?._id || app.company,
               recruiterName: internObj?.postedBy?.name || "Hiring Team",
               recruiterRole: "Talent Acquisition",
               skillsMatched: internObj?.skills || [],
               logo: internObj?.companyLogo || app.companyLogo || "",
+              basicDetails: app.basicDetails || null,
+              candidateSnapshot: app.candidateSnapshot || null,
+              questionSnapshots: Array.isArray(app.questionSnapshots) ? app.questionSnapshots : [],
+              answers: Array.isArray(app.answers) ? app.answers : [],
             };
           });
           setApplications(mapped);
@@ -287,7 +295,13 @@ export default function StudentApplicationsPage() {
                     onChange={(e) => setSortBy(e.target.value)}
                     className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#4B9C93] cursor-pointer"
                   >
-                    {(tabSortOptions[activeTab] || tabSortOptions.All).map((opt) => (
+                    {(activeTab === "All" ? [
+                      ...tabSortOptions.All,
+                      { value: "upcoming_interview", label: "Earliest interview first" },
+                      { value: "latest_interview", label: "Latest interview first" },
+                      { value: "stage_forward", label: "Stage: Applied → Rejected" },
+                      { value: "stage_reverse", label: "Stage: Rejected → Applied" },
+                    ] : tabSortOptions[activeTab]).map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -445,17 +459,31 @@ export default function StudentApplicationsPage() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 self-end sm:self-auto">
-                        <Link
-                          href="/student/chats"
+                      <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+                        {(app.basicDetails?.name || app.questionSnapshots?.length > 0 || app.answers?.length > 0) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedAppId((curr) => (curr === app.id ? null : app.id))
+                            }
+                            className="px-3 py-1.5 rounded-xl border border-[#4B9C93]/40 text-[#2b8a78] hover:bg-[#E6F7F3] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>
+                              {expandedAppId === app.id ? "Hide Submission" : "View Submission"}
+                            </span>
+                          </button>
+                        )}
+                        {app.recruiterId && <Link
+                          href={`/student/chats?${new URLSearchParams({ user: app.recruiterId, name: app.recruiterName })}`}
                           className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                         >
                           <MessageSquare className="w-3.5 h-3.5 text-slate-500" />
                           Chat Recruiter
-                        </Link>
+                        </Link>}
                         {app.internshipId ? (
                           <Link
-                            href={`/internships/${app.internshipId}`}
+                            href={`/internships/details?id=${encodeURIComponent(app.internshipId)}`}
                             className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                           >
                             View Posting
@@ -471,6 +499,106 @@ export default function StudentApplicationsPage() {
                         )}
                       </div>
                     </div>
+
+                    {expandedAppId === app.id && (
+                      <div className="mt-2 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+                        {(app.basicDetails?.name || app.candidateSnapshot?.name) && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-2 border-b border-slate-200/80">
+                            <div>
+                              <span className="text-slate-400">Submitted Name: </span>
+                              <span className="font-semibold text-slate-800">
+                                {app.basicDetails?.name || app.candidateSnapshot?.name}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">College: </span>
+                              <span className="font-semibold text-slate-800">
+                                {app.basicDetails?.college || app.candidateSnapshot?.college || "—"}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">Email: </span>
+                              <span className="font-semibold text-slate-800">
+                                {app.basicDetails?.email || app.candidateSnapshot?.email}
+                              </span>
+                            </div>
+                            {(app.basicDetails?.resumeUrl || app.candidateSnapshot?.resumeUrl) && (
+                              <div>
+                                <span className="text-slate-400">Resume: </span>
+                                <a
+                                  href={app.basicDetails?.resumeUrl || app.candidateSnapshot?.resumeUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-[#4B9C93] hover:underline"
+                                >
+                                  {app.basicDetails?.resumeName || "View Submitted Resume"}
+                                </a>
+                              </div>
+                            )}
+                            {app.basicDetails?.githubUrl && (
+                              <div>
+                                <span className="text-slate-400">GitHub: </span>
+                                <a
+                                  href={app.basicDetails.githubUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-[#4B9C93] hover:underline break-all"
+                                >
+                                  {app.basicDetails.githubUrl}
+                                </a>
+                              </div>
+                            )}
+                            {app.basicDetails?.linkedinUrl && (
+                              <div>
+                                <span className="text-slate-400">LinkedIn: </span>
+                                <a
+                                  href={app.basicDetails.linkedinUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-[#4B9C93] hover:underline break-all"
+                                >
+                                  {app.basicDetails.linkedinUrl}
+                                </a>
+                              </div>
+                            )}
+                            {app.basicDetails?.portfolioUrl && (
+                              <div>
+                                <span className="text-slate-400">Portfolio: </span>
+                                <a
+                                  href={app.basicDetails.portfolioUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-[#4B9C93] hover:underline break-all"
+                                >
+                                  {app.basicDetails.portfolioUrl}
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {app.questionSnapshots?.length > 0 && (
+                          <div className="space-y-2">
+                            <p className="font-bold text-slate-800">Submitted Screening Answers</p>
+                            {app.questionSnapshots.map((q, qIdx) => {
+                              const matchedAns = app.answers?.find((a) => a.questionId === q.id);
+                              return (
+                                <div key={q.id || qIdx} className="space-y-0.5">
+                                  <div className="font-semibold text-slate-700">
+                                    {qIdx + 1}. {q.prompt}
+                                  </div>
+                                  <div className="text-slate-800 pl-2.5 border-l-2 border-[#4B9C93]/30">
+                                    {matchedAns?.answer || (
+                                      <span className="italic text-slate-400">Not answered</span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })

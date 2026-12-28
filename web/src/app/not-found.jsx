@@ -1,10 +1,32 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import PublicPortfolioPage from "@/app/people/profile/page";
+import PublicCompanyProfilePage from "@/app/company/view/page";
 
 export default function NotFound() {
   const router = useRouter();
+  const [routeKind, setRouteKind] = useState(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pathname = window.location.pathname || "";
+    if (pathname.startsWith("/company/@") && pathname.length > "/company/@".length) {
+      setRouteKind("company");
+    } else if (pathname.startsWith("/@") && pathname.length > 2) {
+      setRouteKind("person");
+    }
+  }, []);
+
+  if (routeKind === "company") {
+    return <PublicCompanyProfilePage />;
+  }
+
+  if (routeKind === "person") {
+    return <PublicPortfolioPage />;
+  }
 
   return (
     <main className="min-h-screen bg-[#4B9C93] flex flex-col justify-between items-center p-4 overflow-hidden pb-10 px-6 sm:px-12 font-sans">

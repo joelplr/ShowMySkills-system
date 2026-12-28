@@ -20,6 +20,21 @@ for (const envPath of envCandidates) {
 
 const { default: app } = await import('./app.js');
 const { connectDB } = await import('./config/db.js');
+const { resolveJwtSecret } = await import('./middleware/authMiddleware.js');
+const { startDailyBackupScheduler } = await import('./services/backupService.js');
+const { default: User } = await import('./models/User.js');
+const {
+  syncStudentCompletionScores,
+  syncCompanyCompletionScores,
+} = await import('./utils/profileCompletion.js');
+
+if (process.env.NODE_ENV === 'production') {
+  resolveJwtSecret();
+  const refreshSecret = process.env.JWT_REFRESH_SECRET;
+  if (!refreshSecret || refreshSecret.length < 32 || refreshSecret === process.env.JWT_SECRET) {
+    throw new Error('Set a separate JWT_REFRESH_SECRET of at least 32 characters.');
+  }
+}
 
 const PORT = process.env.PORT || 5000;
 
@@ -32,6 +47,20 @@ process.on('uncaughtException', (err) => {
 const startServer = async () => {
   try {
     await connectDB();
+    syncStudentCompletionScores(User)
+      .then((count) => {
+        if (count > 0) console.log(`✅ Synced completionPercentage for ${count} student(s)`);
+      })
+      .catch((err) => {
+        console.warn('Student completionPercentage sync skipped:', err.message);
+      });
+    syncCompanyCompletionScores(User)
+      .then((count) => {
+        if (count > 0) console.log(`✅ Synced completionPercentage for ${count} company account(s)`);
+      })
+      .catch((err) => {
+        console.warn('Company completionPercentage sync skipped:', err.message);
+      });
   } catch (err) {
     console.error('Initial MongoDB connection error (server running in degraded mode):', err.message);
   }
@@ -42,9 +71,15 @@ const startServer = async () => {
     console.log(`🛡️  Security layers initialized: Helmet, RateLimiting, CORS, NoSQL/XSS Sanitizer`);
   });
 
+  const backupScheduler = startDailyBackupScheduler({ hour: 4, minute: 0 });
+  if (backupScheduler.active) {
+    console.log('🗄️  Daily database backup scheduler armed for 04:00 AM IST');
+  }
+
   // Handle unhandled Promise rejections
   process.on('unhandledRejection', (reason, promise) => {
     console.error('CRITICAL: Unhandled Rejection at:', promise, 'reason:', reason);
+    backupScheduler.stop();
     server.close(() => {
       process.exit(1);
     });
@@ -53,6 +88,7 @@ const startServer = async () => {
   // Graceful shutdown on SIGTERM / SIGINT
   const handleShutdown = (signal) => {
     console.log(`Received ${signal}. Gracefully closing HTTP server...`);
+    backupScheduler.stop();
     server.close(() => {
       console.log('HTTP server closed.');
       process.exit(0);

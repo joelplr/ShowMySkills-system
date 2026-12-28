@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { resolveKnownCompanyLogo } from "@/lib/internshipDeck";
 
 /**
  * Computes up to 2 uppercase initials from a company name.
@@ -16,29 +17,32 @@ export function getCompanyInitials(name = "") {
   return trimmed.slice(0, 2).toUpperCase();
 }
 
+function isDarkAssetLogo(src = "") {
+  return /\/XyphXlogo\.png(\?.*)?$/i.test(String(src || "").trim());
+}
+
 /**
  * Reusable CompanyLogo component.
- * Displays company logo image when available and valid.
+ * Displays company logo image when available and valid (including known local brand marks).
  * Automatically falls back to company initials on missing/broken URLs,
  * preventing broken image icons and infinite error loops.
  */
 export default function CompanyLogo({
   src,
   companyName = "Company",
-  className = "w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0",
+  companyUsername = "",
+  className = "w-12 h-12 rounded-xl object-contain border border-slate-200 shrink-0 bg-white",
   fallbackClassName = "w-12 h-12 rounded-xl border border-slate-200 shrink-0 bg-teal-50 text-[#2b8a78] flex items-center justify-center font-bold text-sm tracking-wider select-none",
 }) {
-  const [imageError, setImageError] = useState(false);
+  const [failedSource, setFailedSource] = useState(null);
+  const source = resolveKnownCompanyLogo(src, companyName, companyUsername);
   const initials = getCompanyInitials(companyName);
 
   const isValidSrc =
-    Boolean(src) &&
-    typeof src === "string" &&
-    src.trim() !== "" &&
-    src !== "null" &&
-    src !== "undefined";
+    /^https?:\/\//i.test(source) ||
+    (source.startsWith("/") && !source.startsWith("//"));
 
-  if (!isValidSrc || imageError) {
+  if (!isValidSrc || failedSource === source) {
     return (
       <div
         role="img"
@@ -50,13 +54,17 @@ export default function CompanyLogo({
     );
   }
 
+  const isDarkLogo = isDarkAssetLogo(source);
+  const resolvedClassName = isDarkLogo
+    ? `${className.replace(/\bbg-white\b|\bobject-cover\b|\bp-\S+/g, "").trim()} bg-black p-1.5 object-contain`
+    : className;
+
   return (
     <img
-      src={src}
+      src={source}
       alt={`${companyName} logo`}
-      onError={() => setImageError(true)}
-      className={className}
+      onError={() => setFailedSource(source)}
+      className={resolvedClassName}
     />
   );
 }
-

@@ -1,6 +1,54 @@
+import mongoose from 'mongoose';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import User from '../models/User.js';
+import {
+  STUDENT_ELIGIBILITY_USER_SELECT,
+  buildRestrictedFeatureMessage,
+  evaluateStudentEligibility,
+} from '../utils/studentVerificationPolicy.js';
+
+export const requireVerifiedStudentChatAccess = async (req, res, next) => {
+  try {
+    if (String(req.user?.role || '').trim().toLowerCase() !== 'student') {
+      return next();
+    }
+
+    const student = await User.findById(req.user.id).select(STUDENT_ELIGIBILITY_USER_SELECT);
+    if (!student) {
+      return res.status(401).json({
+        success: false,
+        code: 'LOGIN_REQUIRED',
+        message: 'Authentication required',
+      });
+    }
+
+    const eligibility = evaluateStudentEligibility(student);
+    if (!eligibility.canUseChats) {
+      return res.status(403).json({
+        success: false,
+        code: eligibility.blockCode || 'VERIFICATION_REQUIRED',
+        message: buildRestrictedFeatureMessage(eligibility, 'access student chats'),
+        data: { eligibility },
+      });
+    }
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const invalidConversationId = (res) =>
+  res.status(400).json({ success: false, message: 'Invalid conversation ID' });
+
+const conversationNotFound = (res) =>
+  res.status(404).json({ success: false, message: 'Conversation not found' });
+
+const findParticipantConversation = (conversationId, userId) => {
+  if (!mongoose.isValidObjectId(conversationId)) return null;
+  return Conversation.findOne({ _id: conversationId, participants: userId });
+};
 
 export const chatController = {
   // Get all conversations for current user
@@ -10,7 +58,7 @@ export const chatController = {
       const conversations = await Conversation.find({
         participants: userId,
       })
-        .populate('participants', 'name email profileIcon role roleTag headline college reputationScore')
+        .populate('participants', 'name email profileIcon role roleTag headline college starCount')
         .sort({ lastMessageAt: -1 });
 
       const formatted = conversations.map((c) => {
@@ -18,7 +66,7 @@ export const chatController = {
           (p) => p._id.toString() !== userId
         ) || c.participants[0];
 
-        const unread = c.unreadCounts?.get?.(userId) || 0;
+        const unread = Number(c.unreadCounts?.get?.(userId) || 0);
 
         return {
           id: c._id,
@@ -39,6 +87,11 @@ export const chatController = {
   getMessages: async (req, res, next) => {
     try {
       const { id } = req.params;
+      if (!mongoose.isValidObjectId(id)) return invalidConversationId(res);
+
+      const conversation = await findParticipantConversation(id, req.user.id);
+      if (!conversation) return conversationNotFound(res);
+
       const messages = await Message.find({ conversationId: id })
         .populate('sender', 'name profileIcon')
         .sort({ createdAt: 1 });
@@ -64,11 +117,30 @@ export const chatController = {
 
       let conv;
       if (conversationId) {
-        conv = await Conversation.findById(conversationId);
+        if (!mongoose.isValidObjectId(conversationId)) return invalidConversationId(res);
+        conv = await findParticipantConversation(conversationId, senderId);
+        if (!conv) return conversationNotFound(res);
       } else {
+        if (!mongoose.isValidObjectId(receiverId)) {
+          return res.status(400).json({
+            success: false,
+            message: 'A valid receiver ID is required',
+          });
+        }
+        if (String(receiverId) === String(senderId)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Cannot start a conversation with yourself',
+          });
+        }
+        const receiver = await User.findById(receiverId).select('_id');
+        if (!receiver) {
+          return res.status(404).json({ success: false, message: 'Recipient not found' });
+        }
+
         // Find existing or create new conversation between sender and receiver
         conv = await Conversation.findOne({
-          participants: { $all: [senderId, receiverId] },
+          participants: { $all: [senderId, receiverId], $size: 2 },
         });
 
         if (!conv) {
@@ -84,6 +156,7 @@ export const chatController = {
       const otherParticipantId = conv.participants.find(
         (p) => p.toString() !== senderId
       );
+      if (!otherParticipantId) return conversationNotFound(res);
 
       const message = await Message.create({
         conversationId: conv._id,
@@ -93,10 +166,11 @@ export const chatController = {
         status: 'sent',
       });
 
-      conv.lastMessage = text;
-      conv.lastMessageAt = new Date();
-      conv.lastSender = senderId;
-      await conv.save();
+      const recipientKey = String(otherParticipantId);
+      await Conversation.updateOne({ _id: conv._id }, {
+        $set: { lastMessage: text, lastMessageAt: new Date(), lastSender: senderId },
+        $inc: { [`unreadCounts.${recipientKey}`]: 1 },
+      });
 
       res.status(201).json({
         success: true,
@@ -113,12 +187,15 @@ export const chatController = {
       const { id } = req.params;
       const userId = req.user.id;
 
+      if (!mongoose.isValidObjectId(id)) return invalidConversationId(res);
+      const conv = await findParticipantConversation(id, userId);
+      if (!conv) return conversationNotFound(res);
+
       await Message.updateMany(
         { conversationId: id, receiver: userId, status: { $ne: 'read' } },
         { $set: { status: 'read' } }
       );
 
-      const conv = await Conversation.findById(id);
       if (conv && conv.unreadCounts) {
         conv.unreadCounts.set(userId, 0);
         await conv.save();

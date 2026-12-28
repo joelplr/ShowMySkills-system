@@ -1,399 +1,243 @@
-# 🚀 ShowMySkills
+# ShowMySkills
 
-**Showcase your skills. Highlight your work. Build your professional presence.**
+An open-source skill verification, portfolio showcase, and internship discovery platform built by **[XyphX](https://xyphx.com)**.
 
-ShowMySkills is an open-source, full-stack web platform designed to help individuals present their skills and work through a professional online presence. Built with Next.js and Express.js, the project follows a monorepo architecture and includes API documentation, containerized development, and automated deployment to AWS EC2.
+ShowMySkills connects students, startups, companies, campus ambassadors, and institutions through verified profiles, structured internship workflows, direct messaging, and public handle-based profile pages.
 
-🌐 **Live Platform:** [showmyskills.xyphx.com](https://showmyskills.xyphx.com)
-
-📡 **API Base URL:** [showmyskills.xyphx.com/api](https://showmyskills.xyphx.com/api)
-
-📘 **API Documentation:** [Swagger UI](https://showmyskills.xyphx.com/api/docs)
-
----
-
-## 📑 Table of Contents
-
-- [Overview](#-overview)
-- [Technology Stack](#-technology-stack)
-- [Architecture](#-architecture)
-- [Project Structure](#-project-structure)
-- [Getting Started](#-getting-started)
-- [Environment Configuration](#-environment-configuration)
-- [Running with Docker](#-running-with-docker)
-- [API Documentation](#-api-documentation)
-- [Development Workflow](#-development-workflow)
-- [Production Deployment](#-production-deployment)
-- [Contributing](#-contributing)
-- [License](#-license)
+- **Web App:** https://showmyskills.xyphx.com
+- **API Docs (Swagger):** https://showmyskills.xyphx.com/api/docs
+- **OpenAPI JSON:** https://showmyskills.xyphx.com/api/docs/swagger.json
+- **License:** Apache License 2.0
 
 ---
 
-## 🌟 Overview
+## Features & Portals
 
-ShowMySkills aims to make it easier to showcase individual skills and professional work through a dedicated online platform.
+### Students
+- **Public Portfolio (`/@username`):** Shareable portfolio page showcasing headline, skills, projects, certifications, achievements, stars, and resume (controlled by privacy settings).
+- **Internship Discovery:** Interactive swipeable card deck, saved internships, full posting details, and multi-step application portal with custom company screening questions.
+- **Applications & Messaging:** Track application statuses and communicate directly with recruiters.
+- **Identity Verification:** Private College ID document upload and admin-reviewed student verification flow.
+- **Skill Benchmarks & Launchpad:** Skill assessments and curated opportunities via Launchpad.
+- **Profile Completion & Face Verification:** Completion tracking and client-side face detection using MediaPipe (`@mediapipe/tasks-vision`).
 
-The project combines a modern frontend, a RESTful backend, database integration, and a containerized deployment workflow in one codebase.
+### Companies
+- **Public Company Profile (`/company/@handle`):** Shareable organization page displaying company branding, tagline, location, website, hiring contact details, verified status, stats, awards/certifications, and live active openings.
+- **Company Profile Editor (`/company/profile`):** Logo upload, establishment year, employee count (range or exact), tagline, mission, and a live 8-field **100% completion checklist** synced to both the database and posted internships.
+- **Internship & Applicant Management:** Create, edit, close/reopen, and delete postings; configure default application questions; upload compressed poster images; review applications and message candidates.
 
-### Project Goals
+### Campus Ambassadors
+- Dedicated Launchpad portal (`/ambassador/launchpad`) and verified posting workflows for approved ambassadors.
 
-- **Professional presentation:** Provide a platform for showcasing skills and work.
-- **Modern web architecture:** Use Next.js for the frontend and Express.js for backend services.
-- **API-driven development:** Organize backend functionality around documented HTTP endpoints.
-- **Developer-friendly setup:** Support local development with Docker Compose.
-- **Deployment automation:** Integrate GitHub Actions with AWS EC2 for production deployments.
-- **Open-source collaboration:** Maintain a codebase that developers can understand, extend, and contribute to.
+### Colleges
+- Verified institution dashboard (`/college/dashboard`), student roster (`/college/students`) restricted to approved matching student verifications, and institution profile management.
 
-> The exact functionality available to end users depends on the features implemented in the current version of the application.
+### Administrators
+- Overview dashboard, analytics, user directory & community role tag management (`Student`, `Contributor`, `Promoter`, `Maintainer`, `Ambassador`, `Admin`), verification review queue, internship moderation, applications overview, and support ticket management.
 
----
-
-## 🛠️ Technology Stack
-
-| Layer | Technology | Purpose |
-|---|---|---|
-| Frontend | Next.js | Web interface and application routing |
-| Backend | Node.js | JavaScript runtime for server-side services |
-| API Framework | Express.js | REST API and request handling |
-| API Documentation | Swagger / OpenAPI | API documentation and endpoint exploration |
-| Database | MongoDB | Persistent document-oriented data storage |
-| Containerization | Docker | Consistent application environments |
-| Container Orchestration | Docker Compose | Local multi-service development |
-| Reverse Proxy | Nginx | HTTP routing between application services |
-| CI/CD | GitHub Actions | Automated deployment workflow |
-| Production Hosting | AWS EC2 | Application hosting |
+### Guest Discovery
+- Public browsing routes for internships (`/guest/internships`), people (`/guest/people`), launchpad (`/guest/launchpad`), student portfolios (`/@username`), and company profiles (`/company/@handle`).
 
 ---
 
-## 🏗️ Architecture
+## Tech Stack
 
-ShowMySkills uses a multi-service architecture in which the frontend, backend, and database operate as separate components.
-
-```mermaid
-flowchart TD
-    U[User / Browser] --> N[Nginx Reverse Proxy]
-    N --> F[Next.js Frontend]
-    N --> A[Express.js REST API]
-    A --> D[(MongoDB)]
-    A --> S[Swagger / OpenAPI]
-    G[GitHub Repository] --> C[GitHub Actions]
-    C --> E[AWS EC2 Deployment]
-    E --> N
-    E --> F
-    E --> A
-    E --> D
-```
-
-### Component Responsibilities
-
-- **Next.js frontend:** Renders the user interface and handles frontend application logic.
-- **Express.js backend:** Processes API requests and implements server-side functionality.
-- **MongoDB:** Stores application data.
-- **Nginx:** Routes incoming requests to the appropriate service.
-- **Swagger / OpenAPI:** Documents API endpoints and provides an interface for exploring them.
-- **Docker Compose:** Coordinates application containers during local development.
-- **GitHub Actions:** Runs the configured production deployment workflow.
+| Layer | Technologies |
+| --- | --- |
+| **Monorepo** | npm workspaces (`api`, `web`), Node.js `>=20.18` (`.nvmrc`: `v20.18.0`; CI runs Node 22) |
+| **Backend (`api/`)** | Express 4, Mongoose 9, MongoDB 7 (replica set), JWT (`jsonwebtoken`), `bcryptjs`, `google-auth-library`, `zod`, `multer`, `handlebars`, `resend`, `nodemailer`, `swagger-jsdoc`, `swagger-ui-express`, `helmet`, `cors`, `express-rate-limit` |
+| **Frontend (`web/`)** | Next.js 16 (App Router, static export in production), React 19, Tailwind CSS 4, Framer Motion, GSAP, `lucide-react`, `react-easy-crop`, `@mediapipe/tasks-vision` |
+| **Storage & Email** | XyphX Centralized Object Storage (`storage.xyphx.com`) with local upload fallback; Resend email dispatch with Handlebars templates |
+| **Testing** | Node.js built-in test runner (`node --test`) |
+| **Deployment** | Docker & Docker Compose (MongoDB 7 replica set + API), Cloudflare Pages (static web export), GitHub Actions CI/CD |
 
 ---
 
-## 📂 Project Structure
-
-The following is a representative structure. Adjust directory names to match the actual repository.
+## Repository Structure
 
 ```text
 ShowMySkills-system/
-├── .github/
-│   └── workflows/
-│       └── deploy-ec2.yml
-├── frontend/                  # Next.js application
-├── backend/                   # Express.js API
-├── docker-compose.yml
-├── .env.example
-├── .gitignore
-├── CONTRIBUTING.md
-├── CODE_OF_CONDUCT.md
-├── LICENSE
-└── README.md
+├── api/                         # Express + Mongoose REST API
+│   └── src/
+│       ├── config/              # DB connection & Swagger/OpenAPI config
+│       ├── controllers/         # Request handlers for all domains
+│       ├── emails/              # Email service & Handlebars templates
+│       ├── middleware/          # Auth, security, rate limiting, logging
+│       ├── models/              # Mongoose schemas (User, Internship, Application, etc.)
+│       ├── routes/              # Express route definitions
+│       ├── scripts/             # Maintenance & migration scripts
+│       ├── services/            # Business logic, storage, backup, sessions, 2FA
+│       ├── utils/               # Profile completion, sanitization, policy helpers
+│       ├── validators/          # Request payload validators
+│       ├── app.js               # Express app & security middleware stack
+│       └── server.js            # Entry point, startup sync & backup scheduler
+├── web/                         # Next.js 16 (App Router) frontend
+│   ├── public/                  # Static assets, _redirects, _headers, sw.js
+│   └── src/
+│       ├── app/                 # Routes (auth, student, company, admin, college, ambassador, guest, public profiles)
+│       ├── components/          # Shared UI components (CompanyLogo, PortalGuard, modals, nav)
+│       ├── config/              # Navigation & onboarding configuration
+│       ├── context/             # React contexts
+│       ├── features/            # Feature modules (internships, profile, settings, applications, people)
+│       ├── hooks/               # Custom React hooks
+│       ├── lib/                 # Shared helpers (internshipDeck, etc.)
+│       └── services/            # Unified API client with silent JWT refresh
+├── tests/                       # Monorepo integration & unit tests
+├── api/tests/                   # API-focused unit & security tests
+├── deploy/                      # MongoDB replica set init & healthcheck scripts
+├── docs/                        # Architecture, API, setup, and email docs
+├── .github/workflows/           # CI, production API, and production Web workflows
+├── docker-compose.yml           # Local MongoDB replica set + API stack
+├── compose.production.yml       # Production MongoDB replica set + API stack
+├── .env.example                 # Environment variable template
+├── CONTRIBUTING.md              # Contribution guidelines
+├── SECURITY.md                  # Security & vulnerability reporting policy
+└── LICENSE                      # Apache License 2.0
 ```
-
-The frontend and backend directory names may differ depending on the current repository layout.
 
 ---
 
-## 🚀 Getting Started
+## API Overview
 
-Follow these instructions to set up the project locally.
+All API endpoints are mounted under `/api`:
 
-### Prerequisites
-
-Install the following tools before starting:
-
-- [Git](https://git-scm.com/)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) or Docker Engine
-- [Docker Compose](https://docs.docker.com/compose/)
-- [Node.js](https://nodejs.org/) and npm, if running services outside Docker
-
-### 1. Clone the Repository
-
-```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd ShowMySkills-system
-```
-
-Replace `<YOUR_GITHUB_REPOSITORY_URL>` with the actual repository URL.
-
-### 2. Configure Environment Variables
-
-Create the required environment files using the provided examples, if available.
-
-```bash
-cp .env.example .env
-```
-
-Configure the required variables for the frontend, backend, and database.
-
-Do not commit `.env` files containing credentials, API keys, or other secrets.
-
-### 3. Start the Application
-
-If Docker Compose is configured for the complete application:
-
-```bash
-docker compose up -d --build
-```
-
-Check the running containers:
-
-```bash
-docker compose ps
-```
-
-View application logs:
-
-```bash
-docker compose logs -f
-```
-
-Stop the application:
-
-```bash
-docker compose down
-```
-
-The application will be available at the local addresses configured in Docker Compose.
+| Prefix | Purpose |
+| --- | --- |
+| `/api/auth` | Registration, email OTP/link verification, login, Google OAuth, 2FA, token refresh, password reset, logout |
+| `/api/users` | People directory, colleges list, private college roster, profile/settings updates, public company lookup (`/api/users/company/:handle`), public user lookup (`/:id`) |
+| `/api/internships` | Discovery feed, strict detail view, CRUD management, company default screening questions |
+| `/api/internship-actions` | Swipe/save/interest actions on internships |
+| `/api/applications` | Student application submission, candidate tracking, company ATS status updates |
+| `/api/bookmarks` | Saved internships and starred profiles |
+| `/api/skills` | Skill assessments and submissions |
+| `/api/launchpad` | Curated Launchpad opportunities |
+| `/api/chats` | Direct conversations and messages |
+| `/api/verifications` | Student identity verification submission and private document retrieval |
+| `/api/notifications` | System and user notifications |
+| `/api/support` | Support tickets and helpdesk endpoints |
+| `/api/upload` & `/api/media` | File uploads (logos, avatars, posters, resumes, IDs) and centralized object storage proxy |
+| `/api/admin` | Admin overview, user/role management, verification approvals, moderation, tickets, analytics |
+| `/api/role-applications` | Role/portal applications and approvals |
+| `/api/plans` | Plan and tier endpoints |
+| `/api/monitoring` | System telemetry and error tracking |
+| `/api/health` | Express + MongoDB health diagnostics (also mounted at `/health`) |
+| `/api/system/backup` | Secret-protected manual database backup trigger (`POST`) |
+| `/api/docs` | Interactive Swagger UI (`/api/docs/swagger.json` & `/api/docs.json` for raw spec) |
 
 ---
 
-## ⚙️ Environment Configuration
+## Local Development
 
-Environment variables depend on the current application configuration. Typical variables may include:
+### Option 1: Without Docker
 
-| Variable | Description |
-|---|---|
-| `NODE_ENV` | Application execution environment |
-| `PORT` | Backend server port |
-| `MONGODB_URI` | MongoDB connection string |
-| `NEXT_PUBLIC_API_URL` | Public API base URL used by the frontend |
+1. **Install dependencies** from the repository root:
+   ```bash
+   npm install
+   ```
+2. **Configure environment variables:**
+   Copy `.env.example` into `api/.env` and `web/.env.local` (or `web/.env`) and set your local values (MongoDB URI with replica set, JWT secrets, Google Client ID, Resend API key, etc.).
+3. **Start the backend and frontend dev servers:**
+   ```bash
+   # Terminal 1 — API (http://localhost:5000)
+   npm run api:dev
 
-These names are examples; use the exact variable names expected by the application's source code and deployment configuration.
+   # Terminal 2 — Web (http://localhost:3000)
+   npm run web:dev
+   ```
 
-For production, configure secrets through GitHub Actions secrets or the appropriate secure environment configuration. Never expose database credentials or private keys through public frontend variables.
+> **Note:** In development, Next.js rewrites handle `/@:username` → `/people/profile?id=@:username` and `/company/@:username` → `/company/view?handle=@:username`. In production static export, these are handled by `web/public/_redirects` and `web/src/app/not-found.jsx`.
+
+### Option 2: With Docker Compose (API + MongoDB Replica Set)
+
+```bash
+docker compose up --build
+```
+
+This starts MongoDB 7 configured as replica set `sms` and the API at `http://127.0.0.1:5000`. Run `npm run web:dev` locally for the frontend.
 
 ---
 
-## 🐳 Running with Docker
+## Environment Variables
 
-Docker Compose provides a convenient way to run the application and its supporting services in a consistent environment.
+See [`.env.example`](.env.example) for the complete template. Key variables:
 
-```bash
-docker compose up -d --build
-```
+**Backend (`api/`):**
+- `MONGODB_URI` (or `MONGO_ROOT_USER`, `MONGO_ROOT_PASSWORD`, `MONGO_APP_USER`, `MONGO_APP_PASSWORD` in production Compose)
+- `JWT_SECRET`, `JWT_REFRESH_SECRET` (distinct random secrets, ≥ 32 characters in production)
+- `API_BASE_URL`, `APP_URL`, `CLIENT_URL`, `ALLOWED_ORIGINS`
+- `GOOGLE_CLIENT_ID`
+- `RESEND_API_KEY`, `EMAIL_FROM`
+- `STORAGE_BASE_URL`, `STORAGE_PRODUCT_ID`, `STORAGE_PRODUCT_KEY`, `STORAGE_PRODUCT_SECRET`
+- `BACKUP_EMAIL_TO`, `BACKUP_CRON_ENABLED`, `BACKUP_CRON_SECRET`
 
-### Common Docker Commands
-
-Rebuild and start the services:
-
-```bash
-docker compose up -d --build
-```
-
-Follow logs:
-
-```bash
-docker compose logs -f
-```
-
-Inspect service status:
-
-```bash
-docker compose ps
-```
-
-Restart services:
-
-```bash
-docker compose restart
-```
-
-Stop and remove containers and the Compose network:
-
-```bash
-docker compose down
-```
-
-To remove persistent database data as well, a separate volume-removal operation may be required. Review the configured volumes before doing so.
-
-### Local Service URLs
-
-If your Docker configuration uses the ports shown below, the local endpoints are:
-
-| Service | URL |
-|---|---|
-| Frontend | `http://localhost:3000` |
-| Backend API | `http://localhost:5000/api` |
-| Swagger UI | `http://localhost:5000/api/docs` |
-
-These ports must match the actual mappings in `docker-compose.yml`. When using Nginx, the public-facing local URL may instead be a single proxy address.
+**Frontend (`web/` — public values only):**
+- `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:5000/api` on localhost)
+- `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
 
 ---
 
-## 📘 API Documentation
+## Scripts
 
-ShowMySkills uses Swagger / OpenAPI to document its backend API.
+### Root
+| Command | Description |
+| --- | --- |
+| `npm run api:dev` | Start API dev server with `nodemon` |
+| `npm run api:start` | Start API in production mode |
+| `npm run api:test` | Run `node --test` across `tests/*.test.js` and `api/tests/**/*.test.js` |
+| `npm run web:dev` | Start Next.js dev server |
+| `npm run web:build` | Build Next.js production static export (`next build --webpack`) |
+| `npm test` | Run root `tests/*.test.js` |
 
-**Production documentation:** [https://showmyskills.xyphx.com/api/docs](https://showmyskills.xyphx.com/api/docs)
-
-**Production API base:** [https://showmyskills.xyphx.com/api](https://showmyskills.xyphx.com/api)
-
-Swagger UI can be used to explore documented endpoints, inspect request and response schemas, and test supported API operations.
-
-The available operations and authentication requirements are defined by the current OpenAPI specification and backend implementation.
-
----
-
-## 🌿 Development Workflow
-
-The repository uses a branch-based development workflow.
-
-| Branch | Purpose |
-|---|---|
-| `dev` | Active development and feature integration |
-| `production` | Production-ready code and deployment |
-
-### Recommended Workflow
-
-1. Create a feature branch from `dev`.
-2. Implement your changes and test them locally.
-3. Commit your work with a descriptive commit message.
-4. Open a pull request targeting `dev`.
-5. Review and test the changes before merging.
-6. Promote approved changes to `production` when they are ready for release.
-
-```bash
-git checkout dev
-git pull origin dev
-
-git checkout -b feature/your-feature-name
-
-# Make your changes and run tests
-
-git add .
-git commit -m "feat: describe your changes"
-
-git push -u origin feature/your-feature-name
-```
-
-Adapt this workflow to the repository's actual branch protection and review policies.
+### API Maintenance Scripts (`api/`)
+| Command | Description |
+| --- | --- |
+| `npm run create-admin --prefix api` | Create an administrator account |
+| `npm run migrate:roles --prefix api` | Migrate legacy user role fields |
+| `npm run migrate:college-ids --prefix api` | Migrate college ID documents |
 
 ---
 
-## ☁️ Production Deployment on AWS EC2
+## Testing & CI
 
-ShowMySkills is configured for automated production deployment using GitHub Actions and AWS EC2.
-
-**Deployment workflow:** `.github/workflows/deploy-ec2.yml`
-
-When code is pushed to the configured `production` branch, the workflow runs according to its trigger rules and executes the deployment steps defined in the workflow file.
-
-### Required GitHub Secrets
-
-Configure the following repository or environment secrets under **GitHub → Settings → Secrets and variables → Actions**.
-
-| Secret | Description |
-|---|---|
-| `EC2_HOST` | Public IP address or hostname of the EC2 instance |
-| `EC2_USER` | SSH username for the EC2 instance |
-| `EC2_SSH_KEY` | Private SSH key used to authenticate the deployment connection |
-
-The workflow must be configured to use these exact secret names.
-
-### Deployment Process
-
-The intended deployment flow is:
-
-1. A change is pushed to the `production` branch.
-2. GitHub Actions starts the deployment workflow.
-3. The workflow connects to the EC2 instance using SSH.
-4. The configured deployment commands update the application.
-5. Docker services are rebuilt or restarted as specified by the workflow.
-6. The deployed application is available through the production domain.
-
-The actual sequence depends on the implementation in `deploy-ec2.yml`.
-
-### Production Security
-
-- Never commit SSH private keys or production credentials.
-- Restrict EC2 security group rules to the required ports.
-- Use HTTPS for public application traffic.
-- Keep production environment variables outside version control.
-- Protect the `production` branch and require reviews where appropriate.
-- Review deployment logs and application health after each release.
+Pull requests targeting `dev`, `main`, or `production` run three jobs in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+1. **API & Unit Tests:** Runs the verified API, security, auth, and notification test suite against MongoDB 7 (including an isolated replica set for authorization tests).
+2. **Web Production Build:** Runs `npm run web:build` with `NEXT_PUBLIC_API_URL`.
+3. **Dependency Security Audit:** Runs `npm audit --omit=dev --audit-level=high`.
 
 ---
 
-## 🤝 Contributing
+## Security Highlights
 
-Contributions are welcome!
+- HTTP hardening via `helmet`, strict `cors`, and global rate limiting.
+- Request sanitization for NoSQL injection, XSS, and HTTP parameter pollution.
+- Private document protection: student identity documents (`/uploads/college-ids`) are blocked from public static routes, and resume downloads (`/uploads/resumes`) require owner or applicant-company authorization.
+- Hashed OTPs with expiry and attempt limits, rotating JWT refresh tokens, and session revocation.
+- Secret-protected backup trigger (`POST /api/system/backup`) using timing-safe comparison.
+- To report a vulnerability, see [SECURITY.md](SECURITY.md) — email **support@xyphx.com**.
 
-Before contributing, please review the project guidelines:
+---
 
+## Production Deployment
+
+- **Backend & Database:** Deploy via [`compose.production.yml`](compose.production.yml) with environment secrets stored in `/etc/showmyskills/production.env`. Automated daily database backups run at `04:00 AM IST` when `BACKUP_CRON_ENABLED=true`.
+- **Frontend:** Built as a static Next.js export (`output: "export"` in production) and deployed to Cloudflare Pages with only `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+- **Workflows:** See `.github/workflows/production-api.yml` and `.github/workflows/production-web.yml`.
+
+---
+
+## Additional Documentation
+
+- [Architecture Overview](docs/architecture/overview.md)
+- [API Documentation Guide](docs/api/api-docs.md)
+- [Development Setup Guide](docs/development/setup.md)
+- [Email Notifications Setup](docs/EMAIL_NOTIFICATIONS.md)
 - [Contributing Guidelines](CONTRIBUTING.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-
-### How to Contribute
-
-1. Fork the repository.
-2. Create a feature branch.
-3. Implement and test your changes.
-4. Commit your changes with a clear message.
-5. Push your branch to your fork.
-6. Open a pull request describing the changes and their purpose.
-
-Please keep pull requests focused, document relevant API changes, and avoid committing secrets or generated build artifacts.
-
-For bugs and feature requests, use the repository's issue tracker if one is available.
+- [Security Policy](SECURITY.md)
 
 ---
 
-## 📜 License
+## Contributing & License
 
-This project is distributed under the [MIT License](LICENSE).
+Contributions are welcome! Please branch from `dev`, open pull requests targeting `dev`, and follow [Conventional Commits](https://www.conventionalcommits.org/) as described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-See the `LICENSE` file in the repository for the complete license terms.
-
----
-
-## 🔗 Project Links
-
-- 🌐 **Live Platform:** [showmyskills.xyphx.com](https://showmyskills.xyphx.com)
-- 🔌 **Production API:** [showmyskills.xyphx.com/api](https://showmyskills.xyphx.com/api)
-- 📘 **Swagger Documentation:** [showmyskills.xyphx.com/api/docs](https://showmyskills.xyphx.com/api/docs)
-- 🐳 **Docker:** [Docker Documentation](https://docs.docker.com/)
-- ⚙️ **GitHub Actions:** [GitHub Actions Documentation](https://docs.github.com/en/actions)
-- ☁️ **AWS EC2:** [Amazon EC2 Documentation](https://docs.aws.amazon.com/ec2/)
-
----
-
-**ShowMySkills — A platform for showcasing skills, powered by a modern full-stack architecture.**
-
-Built with Next.js, Express.js, MongoDB, Docker, and AWS EC2.
+Licensed under the [Apache License 2.0](LICENSE).

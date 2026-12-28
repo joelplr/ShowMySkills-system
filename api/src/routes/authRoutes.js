@@ -1,26 +1,29 @@
 import { Router } from 'express';
-import multer from 'multer';
 import { authController } from '../controllers/authController.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { authRateLimiter, otpRateLimiter } from '../middleware/security.js';
-import { validateLogin, validateRegister } from '../validators/authValidator.js';
+import { validateLogin, validateProfileUpdate, validateRegister } from '../validators/authValidator.js';
+import { handleSingleUpload, uploadStudentIdDocument } from '../services/uploadService.js';
 
-const upload = multer({
-  dest: 'uploads/college-ids/',
-  limits: {
-    fileSize: 5 * 1024 * 1024,
-  },
-  fileFilter: (req, file, cb) => {
-    const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf'];
-    if (allowedTypes.includes(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only JPG, PNG, and PDF files are allowed'));
-    }
-  },
-});
+import User from '../models/User.js';
+import { Audit } from '../models/RoleApplication.js';
+import { authorize, generateTokenPair, scoped, fail } from '../services/sessions.js';
 
 const router = Router();
+router.post('/switch-role', authMiddleware, authRateLimiter, async (req,res,next) => {
+  const role = req.body?.role;
+  try {
+    const user = await User.findById(req.user.id);
+    authorize(user, role);
+    if (role === 'admin') fail('MFA_REQUIRED','Sign in again with administrator verification.');
+    const tokens = await generateTokenPair(user, role, false, req.user);
+    res.json({ success:true, data:{ ...scoped(user,role), ...tokens } });
+  } catch(error) {
+    if (error.statusCode === 403) await Audit.create({ action:'switch.denied', actorId:req.user.id,
+      requestId:req.id }).catch(() => console.error('Unable to record denied switch'));
+    next(error);
+  }
+});
 
 /**
  * @openapi
@@ -50,7 +53,7 @@ const router = Router();
  *                 example: 'SecurePass123!'
  *               role:
  *                 type: string
- *                 enum: [student, company, college, admin]
+ *                 enum: [student, company]
  *                 example: 'student'
  *     responses:
  *       200:
@@ -87,13 +90,44 @@ const router = Router();
  *         description: Rate limit exceeded (too many login attempts)
  */
 router.post('/login', authRateLimiter, validateLogin, authController.login);
+/**
+ * @openapi
+ * /api/auth/two-factor:
+ *   post:
+ *     summary: Request or confirm an email code for a two-factor settings change
+ *     tags: [Authentication]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [enabled]
+ *             properties:
+ *               enabled: { type: boolean }
+ *               challengeId: { type: string }
+ *               code: { type: string, pattern: '^[0-9]{6}$' }
+ *     responses:
+ *       200:
+ *         description: Code sent when no challenge ID is supplied, or settings updated after a valid code.
+ *       400:
+ *         description: Invalid or expired code.
+ *       403:
+ *         description: Account email must be verified.
+ *       503:
+ *         description: Verification email could not be delivered.
+ */
+router.post('/two-factor', authMiddleware, authRateLimiter, authController.updateTwoFactor);
+router.get('/two-factor', authMiddleware, authController.getTwoFactor);
 
 /**
  * @openapi
  * /api/auth/register:
  *   post:
- *     summary: Register a new account (Student, Company, College, Admin)
- *     description: Register a new platform account. For students, college, graduation year, and college ID are required, and an optional ID card document may be uploaded.
+ *     summary: Register a new account (Student or Company)
+ *     description: Register a new platform account. Complete the student profile after verification.
  *     tags:
  *       - Authentication
  *     requestBody:
@@ -125,7 +159,7 @@ router.post('/login', authRateLimiter, validateLogin, authController.login);
  *                 example: 'SecurePass123!'
  *               role:
  *                 type: string
- *                 enum: [student, company, college, admin]
+ *                 enum: [student, company]
  *                 default: 'student'
  *                 example: 'student'
  *               college:
@@ -170,7 +204,7 @@ router.post('/login', authRateLimiter, validateLogin, authController.login);
  *                 example: 'SecurePass123!'
  *               role:
  *                 type: string
- *                 enum: [student, company, college, admin]
+ *                 enum: [student, company]
  *                 default: 'student'
  *                 example: 'student'
  *               college:
@@ -204,11 +238,38 @@ router.post('/login', authRateLimiter, validateLogin, authController.login);
  */
 router.post('/send-otp', otpRateLimiter, authController.sendOtp);
 router.post('/verify-otp', otpRateLimiter, authController.verifyOtp);
+/**
+ * @openapi
+ * /api/auth/google:
+ *   post:
+ *     summary: Sign in with a Google Identity Services ID token
+ *     tags: [Authentication]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [idToken, role]
+ *             properties:
+ *               idToken: { type: string }
+ *               role: { type: string, enum: [student, company] }
+ *               challengeId: { type: string }
+ *               code: { type: string }
+ *     responses:
+ *       200:
+ *         description: Application session or a two-factor challenge
+ *       401:
+ *         description: Google credential could not be verified
+ *       403:
+ *         description: Account or role is ineligible for Google sign-in
+ */
+router.post('/google', authRateLimiter, authController.googleAuth);
 
 router.post(
   '/register',
   authRateLimiter,
-  upload.single('collegeIdFile'),
+  handleSingleUpload(uploadStudentIdDocument, 'collegeIdFile'),
   validateRegister,
   authController.register
 );
@@ -262,6 +323,8 @@ router.post(
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.post('/verify-email', otpRateLimiter, authController.verifyEmail);
+router.post('/verify-email-link', otpRateLimiter, authController.verifyEmailLink);
+router.get('/verify-email-link', otpRateLimiter, authController.verifyEmailLink);
 
 /**
  * @openapi
@@ -306,6 +369,8 @@ router.post('/verify-email', otpRateLimiter, authController.verifyEmail);
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.post('/forgot-password', authRateLimiter, authController.forgotPassword);
+router.post('/delete-account/request-otp', authMiddleware, otpRateLimiter, authController.requestAccountDeletionOtp);
+router.post('/delete-account/confirm', authMiddleware, otpRateLimiter, authController.confirmAccountDeletion);
 
 /**
  * @openapi
@@ -463,7 +528,7 @@ router.get('/me', authMiddleware, authController.getMe);
  *       401:
  *         description: Unauthorized
  */
-router.put('/me', authMiddleware, authController.updateMe);
+router.put('/me', authMiddleware, validateProfileUpdate, authController.updateMe);
 
 /**
  * @openapi
@@ -513,5 +578,20 @@ router.post('/refresh', authRateLimiter, authController.refresh);
  *         description: Logged out successfully
  */
 router.post('/logout', authController.logout);
+
+/**
+ * @openapi
+ * /api/auth/logout-all:
+ *   post:
+ *     summary: Sign out all active sessions (optionally keeping the current session)
+ *     security:
+ *       - bearerAuth: []
+ *     tags:
+ *       - Authentication
+ *     responses:
+ *       200:
+ *         description: Active sessions revoked successfully
+ */
+router.post('/logout-all', authMiddleware, authController.logoutAll);
 
 export default router;

@@ -23,9 +23,11 @@ import {
 } from "lucide-react";
 import DashboardSidebar from "@/components/DashboardSidebar";
 import DashboardHeader from "@/components/DashboardHeader";
+import { useDialog } from "@/context/DialogContext";
 import { internshipService, adminService, apiRequest } from "@/services/apiClient";
 
 export default function AdminInternshipsPage() {
+  const dialog = useDialog();
   const [internships, setInternships] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -130,7 +132,7 @@ export default function AdminInternshipsPage() {
   };
 
   const handleDelete = async (id) => {
-    if (confirm("Are you sure you want to permanently delete this posting?")) {
+    if (await dialog.confirm({ title: "Delete Posting", message: "Are you sure you want to permanently delete this posting?", confirmLabel: "Delete", tone: "danger" })) {
       setInternships((prev) => prev.filter((item) => item.id !== id));
       if (selectedJob?.id === id) setSelectedJob(null);
       try {
@@ -151,7 +153,7 @@ export default function AdminInternshipsPage() {
     <div className="min-h-screen bg-[#F7F9F9] flex">
       <DashboardSidebar />
 
-      <div className="flex-1 md:ml-[220px] ml-0 flex flex-col min-h-screen relative">
+      <div className="flex-1 md:ml-[220px] ml-0 flex flex-col min-h-screen relative min-w-0 overflow-x-hidden">
         <DashboardHeader
           title="Internship Moderation & Review"
           subtitle="Audit campus listings, approve new company submissions, and feature opportunities on Launchpad"

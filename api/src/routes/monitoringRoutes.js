@@ -1,7 +1,22 @@
 import express from 'express';
 import monitoringService from '../services/monitoringService.js';
+import { resolveSession } from '../services/sessions.js';
+import { authMiddleware } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+const requireAdmin = (req, res, next) => {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({
+      success: false,
+      message: 'Access denied: Admin privileges required',
+    });
+  }
+  next();
+};
+
+router.use(authMiddleware);
+router.use(requireAdmin);
 
 /**
  * @openapi
@@ -86,6 +101,10 @@ router.get('/stream', (req, res) => {
   res.flushHeaders?.();
 
   monitoringService.addSubscriber(res);
+  const check = setInterval(() => {
+    resolveSession(req.headers.authorization.slice(7).trim()).catch(() => res.end());
+  }, 2000);
+  res.on('close', () => clearInterval(check));
 });
 
 /**

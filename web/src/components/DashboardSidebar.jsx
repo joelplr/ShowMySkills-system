@@ -11,7 +11,6 @@ import {
   User,
   Settings,
   HelpCircle,
-  Info,
   FileText,
   CheckCircle,
   BarChart3,
@@ -19,6 +18,8 @@ import {
   GraduationCap,
   Building2,
   Award,
+  ShieldCheck,
+  LifeBuoy,
 } from "lucide-react";
 import { useSidebar } from "@/context/SidebarContext";
 import { getUserRole, useAuth } from "@/hooks/useAuth";
@@ -58,7 +59,6 @@ export default function DashboardSidebar() {
       { label: "Launchpad", href: "/launchpad", icon: Rocket },
     ];
     bottomNavItems = [
-      { label: "About Us", href: "/about", icon: Info },
       { label: "Help & Support", href: "/help", icon: HelpCircle },
     ];
   } else if (role === "company") {
@@ -71,7 +71,6 @@ export default function DashboardSidebar() {
     ];
     bottomNavItems = [
       { label: "Company Profile", href: "/company/profile", icon: Building2 },
-      { label: "About Us", href: "/about", icon: Info },
       { label: "Settings", href: "/settings", icon: Settings },
       { label: "Help & Support", href: "/help", icon: HelpCircle },
     ];
@@ -80,11 +79,11 @@ export default function DashboardSidebar() {
       { label: "Dashboard", href: "/college/dashboard", icon: LayoutDashboard },
       { label: "Students", href: "/college/students", icon: GraduationCap },
       { label: "Internships", href: "/internships", icon: Briefcase },
+      { label: "My Roles", href: "/student/roles", icon: ShieldCheck },
       { label: "Chats", href: "/student/chats", icon: MessageSquare },
     ];
     bottomNavItems = [
       { label: "College Profile", href: "/college/profile", icon: Building2 },
-      { label: "About Us", href: "/about", icon: Info },
       { label: "Settings", href: "/settings", icon: Settings },
       { label: "Help & Support", href: "/help", icon: HelpCircle },
     ];
@@ -94,11 +93,22 @@ export default function DashboardSidebar() {
       { label: "Users & Handles", href: "/admin/users", icon: Users },
       { label: "Internships", href: "/admin/internships", icon: Briefcase },
       { label: "Verifications", href: "/admin/verifications", icon: CheckCircle },
+      { label: "Tickets", href: "/admin/tickets", icon: LifeBuoy },
+      { label: "Role Applications", href: "/admin/applications", icon: ShieldCheck },
       { label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
     ];
     bottomNavItems = [
-      { label: "About Us", href: "/about", icon: Info },
       { label: "Settings", href: "/settings", icon: Settings },
+    ];
+  } else if (role === "ambassador") {
+    topNavItems = [
+      { label: "Launchpad Manager", href: "/ambassador/launchpad", icon: Rocket },
+      { label: "Student Portal", href: "/login?role=student", icon: Briefcase },
+    ];
+    bottomNavItems = [
+      { label: "Profile", href: "/profile", icon: User },
+      { label: "Settings", href: "/settings", icon: Settings },
+      { label: "Help & Support", href: "/help", icon: HelpCircle },
     ];
   } else if (role === "student") {
     // Default: Student Portal
@@ -106,12 +116,12 @@ export default function DashboardSidebar() {
       { label: "Internships", href: "/student/internships", icon: Briefcase },
       { label: "Applications", href: "/student/applications", icon: FileText },
       { label: "People", href: "/student/people", icon: Users },
+      { label: "My Roles", href: "/student/roles", icon: ShieldCheck },
       { label: "Chats", href: "/student/chats", icon: MessageSquare },
       { label: "Launchpad", href: "/student/launchpad", icon: Rocket },
     ];
     bottomNavItems = [
       { label: "Profile", href: "/profile", icon: User },
-      { label: "About Us", href: "/about", icon: Info },
       { label: "Settings", href: "/settings", icon: Settings },
       { label: "Help & Support", href: "/help", icon: HelpCircle },
     ];
@@ -193,7 +203,7 @@ export default function DashboardSidebar() {
         </Link>
 
         {/* ──── Top Navigation ──── */}
-        <nav className="flex-1 flex flex-col justify-between overflow-hidden">
+        <nav className="flex-1 flex flex-col justify-between overflow-y-auto overflow-x-hidden">
           <ul className="space-y-0.5">
             {topNavItems.map(({ label, href, icon: Icon }) => {
               const active = isActive(href);
@@ -254,15 +264,6 @@ export default function DashboardSidebar() {
               >
                 View Students
               </Link>
-            </div>
-          ) : role === "admin" ? (
-            <div className="my-2 bg-white/15 rounded-xl p-3 text-center border border-white/20">
-              <p className="text-[11px] font-bold text-white mb-0.5">
-                Platform Master
-              </p>
-              <p className="text-[9.5px] text-white/80 leading-tight">
-                All handles & verifications operational
-              </p>
             </div>
           ) : null}
 

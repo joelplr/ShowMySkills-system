@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Search,
@@ -19,15 +21,31 @@ import {
   Briefcase,
   Building2,
   BadgeCheck,
+  LogIn,
+  ArrowRight,
+  ShieldAlert,
 } from "lucide-react";
 
 import DashboardSidebar from "@/components/DashboardSidebar";
 import DashboardHeader from "@/components/DashboardHeader";
+import StudentVerificationReminderModal from "@/components/StudentVerificationReminderModal";
+import CompanyLogo from "@/components/CompanyLogo";
 import InternshipCard from "@/features/internships/InternshipCard";
-import { tokenStorage } from "@/services/apiClient";
-import { createPageRequestRegistry } from "@/features/internships/feedUtils.mjs";
+import SavedInternshipsView from "@/features/internships/SavedInternshipsView";
+import { apiRequest, getApiBaseUrl, tokenStorage } from "@/services/apiClient";
+import { useAuth } from "@/hooks/useAuth";
+import { VERIFICATION_REMINDER_DESCRIPTION } from "@/features/verification/reminderModalUtils.mjs";
+import {
+  createPageRequestRegistry,
+  deriveStudentEligibilityFromUser,
+  getGuestLoginBannerContent,
+  resolveGuestActionAttempt,
+  resolveStudentActionGate,
+} from "@/features/internships/feedUtils.mjs";
 import {
   formatStipend,
+  formatWorkMode,
+  formatLocation,
   mapInternship,
   shuffleInternships,
   deduplicateInternships,
@@ -39,9 +57,6 @@ import {
   removeSavedAndRejectInternship,
 } from "@/lib/internshipDeck";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-
 // Persist an internship action through the authenticated backend API.
 async function saveInternshipAction(internshipId, action) {
   const token = tokenStorage.getAccessToken();
@@ -50,25 +65,8 @@ async function saveInternshipAction(internshipId, action) {
     throw new Error("Please log in before saving internship actions.");
   }
 
-  const response = await fetch(
-    `${API_URL}/internship-actions/${internshipId}/action`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ action }),
-    }
-  );
-
-  const result = await response.json();
-
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || "Unable to save internship action.");
-  }
-
-  return result.data;
+  const result = await apiRequest(`/internship-actions/${encodeURIComponent(internshipId)}/action`, "POST", { action });
+  return result;
 }
 
 const EMPTY_FILTERS = {
@@ -79,6 +77,8 @@ const EMPTY_FILTERS = {
 };
 
 export default function InternshipsPage() {
+  const router = useRouter();
+  const { user: authUser, authResolved } = useAuth();
   const [cards, setCards] = useState([]);
   const [allInternships, setAllInternships] = useState([]);
   const [pagination, setPagination] = useState({
@@ -89,6 +89,7 @@ export default function InternshipsPage() {
     hasNextPage: false,
   });
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
   const [emptyDeckReason, setEmptyDeckReason] = useState(null);
 
@@ -100,12 +101,16 @@ export default function InternshipsPage() {
 
   const [buttonSwipeDirection, setButtonSwipeDirection] = useState(null);
   const [toastMessage, setToastMessage] = useState("");
+  const [guestLoginBanner, setGuestLoginBanner] = useState(null);
+  const [studentEligibility, setStudentEligibility] = useState(null);
+  const [studentAccessBanner, setStudentAccessBanner] = useState(null);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
 
   const [myActions, setMyActions] = useState([]);
   const [loadingActions, setLoadingActions] = useState(false);
   const requestedPages = useRef(createPageRequestRegistry());
+  const activeFeed = useRef({});
   const mounted = useRef(true);
 
   // Reject confirmation dialog for currently saved internships
@@ -120,20 +125,29 @@ export default function InternshipsPage() {
     const token = tokenStorage.getAccessToken();
     if (!token) {
       setMyActions([]);
+      setStudentEligibility(null);
       return;
     }
 
     try {
       setLoadingActions(true);
-      const response = await fetch(`${API_URL}/internship-actions/my-actions`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!response.ok) return;
-
-      const result = await response.json();
+      const result = await apiRequest("/internship-actions/my-actions");
       if (result.success && Array.isArray(result.data)) {
         setMyActions(result.data);
+      }
+      if (result.eligibility) {
+        setStudentEligibility(result.eligibility);
+        const gate = resolveStudentActionGate({
+          eligibility: result.eligibility,
+          action: "accepted",
+        });
+        if (
+          gate.blocked &&
+          (gate.banner?.code === "PENDING_ACTION_LIMIT_REACHED" ||
+            gate.banner?.code === "GRADUATION_EXPIRED")
+        ) {
+          setStudentAccessBanner(gate.banner);
+        }
       }
     } catch (error) {
       console.error("Failed to load user actions:", error);
@@ -146,11 +160,14 @@ export default function InternshipsPage() {
   const fetchInternships = useCallback(async (filterValues = {}, shouldShuffle = false) => {
     try {
       setLoading(true);
+      activeFeed.current = {};
+      setLoadMoreError(false);
       setApiError("");
       setButtonSwipeDirection(null);
 
       const token = tokenStorage.getAccessToken();
-      const statusSets = await fetchUserStatusSets(API_URL, token);
+      const apiUrl = getApiBaseUrl();
+      const statusSets = await fetchUserStatusSets(apiUrl, token);
 
       const activeSearch = (filterValues.search !== undefined ? filterValues.search : searchQuery).trim();
 
@@ -161,7 +178,7 @@ export default function InternshipsPage() {
         search: activeSearch,
       });
 
-      const url = `${API_URL}/internships${
+      const url = `${apiUrl}/internships${
         queryString ? `?${queryString}` : ""
       }`;
 
@@ -216,7 +233,7 @@ export default function InternshipsPage() {
       console.warn("Backend API unreachable:", error);
       setAllInternships([]);
       setCards([]);
-      setApiError("Unable to load internships from database server.");
+      setApiError("No internships are currently available.");
       setEmptyDeckReason("error");
     } finally {
       setLoading(false);
@@ -225,32 +242,41 @@ export default function InternshipsPage() {
 
   useEffect(() => {
     mounted.current = true;
-    fetchInternships();
-    fetchMyActions();
-
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
       if (tabParam && tabParam.toLowerCase() === "saved") {
-        setActiveTab("Saved");
+        router.replace("/student/saved");
+        return () => {
+          mounted.current = false;
+          requestedPages.current.clear();
+        };
       }
     }
+
+    fetchInternships();
+    fetchMyActions();
 
     return () => {
       mounted.current = false;
       requestedPages.current.clear();
     };
-  }, [fetchInternships, fetchMyActions]);
+  }, [fetchInternships, fetchMyActions, router]);
 
   // Load next batch when deck is running low
   const loadMoreInternships = useCallback(async () => {
     if (loadingMore || loading || !pagination.hasNextPage) return;
+    const feed = activeFeed.current;
+    if (feed.pending) return;
+    feed.pending = true;
 
     try {
       setLoadingMore(true);
+      setLoadMoreError(false);
       const nextPage = pagination.page + 1;
       const token = tokenStorage.getAccessToken();
-      const statusSets = await fetchUserStatusSets(API_URL, token);
+      const apiUrl = getApiBaseUrl();
+      const statusSets = await fetchUserStatusSets(apiUrl, token);
 
       const queryString = buildInternshipQueryParams({
         page: nextPage,
@@ -259,12 +285,13 @@ export default function InternshipsPage() {
         search: searchQuery,
       });
 
-      const url = `${API_URL}/internships${queryString ? `?${queryString}` : ""}`;
+      const url = `${apiUrl}/internships${queryString ? `?${queryString}` : ""}`;
       const response = await fetch(url);
-      if (!response.ok) return;
+      if (!response.ok) throw new Error("Unable to load the next page.");
 
       const data = await response.json();
-      if (!data.success || !Array.isArray(data.data)) return;
+      if (!data.success || !Array.isArray(data.data)) throw new Error("Invalid internship page.");
+      if (activeFeed.current !== feed) return;
 
       const nextPagination = data.pagination || {
         page: nextPage,
@@ -292,8 +319,10 @@ export default function InternshipsPage() {
 
       setPagination(nextPagination);
     } catch (error) {
+      if (activeFeed.current === feed) setLoadMoreError(true);
       console.warn("Failed to load more internships:", error);
     } finally {
+      feed.pending = false;
       setLoadingMore(false);
     }
   }, [pagination, loadingMore, loading, filters, searchQuery]);
@@ -310,6 +339,12 @@ export default function InternshipsPage() {
       card.skills.some((skill) => skill.toLowerCase().includes(query))
     );
   });
+
+  useEffect(() => {
+    if (activeTab === "Internships" && filteredCards.length <= 2 && !loadMoreError && !apiError) {
+      loadMoreInternships();
+    }
+  }, [activeTab, filteredCards.length, loadMoreError, apiError, loadMoreInternships]);
 
   // Filtered saved and accepted items
   const savedItems = myActions.filter(
@@ -357,6 +392,98 @@ export default function InternshipsPage() {
     }, 2500);
   };
 
+  const guardGuestAction = (action) => {
+    const result = resolveGuestActionAttempt({
+      accessToken: tokenStorage.getAccessToken(),
+      action,
+      onRequireLogin: (prompt) => {
+        setToastMessage("");
+        setGuestLoginBanner(prompt);
+      },
+    });
+    return result.blocked;
+  };
+
+  const effectiveStudentEligibility =
+    studentEligibility || deriveStudentEligibilityFromUser(authUser);
+
+  const guardStudentEligibilityAction = (action) => {
+    if (!effectiveStudentEligibility) return false;
+    const gate = resolveStudentActionGate({
+      eligibility: effectiveStudentEligibility,
+      action,
+    });
+    if (gate.blocked && gate.banner) {
+      setToastMessage("");
+      setStudentAccessBanner(gate.banner);
+      return true;
+    }
+    return false;
+  };
+
+  const handleOpenInternshipDetails = (internship) => {
+    if (!internship?.id) return;
+    if (guardStudentEligibilityAction("details")) return;
+    router.push(`/internships/details?id=${encodeURIComponent(internship.id)}`);
+  };
+
+  const handleDetailLinkClick = (event) => {
+    if (guardStudentEligibilityAction("details")) {
+      event.preventDefault();
+    }
+  };
+
+  const applyPostActionEligibility = (actionRes) => {
+    const nextEligibility = actionRes?.eligibility;
+    if (!nextEligibility) return;
+    setStudentEligibility(nextEligibility);
+    if (nextEligibility.verificationStatus === "pending" && !nextEligibility.canSwipeDiscover) {
+      const gate = resolveStudentActionGate({
+        eligibility: nextEligibility,
+        action: "accepted",
+      });
+      if (gate.banner) setStudentAccessBanner(gate.banner);
+    }
+  };
+
+  const handleStudentEligibilityError = (error, action) => {
+    if (error?.status === 401) {
+      setToastMessage("");
+      setGuestLoginBanner(getGuestLoginBannerContent(action));
+      return true;
+    }
+    if (error?.status === 403 && error?.data?.code) {
+      const serverEligibility = error.data?.data?.eligibility || studentEligibility;
+      if (serverEligibility) setStudentEligibility(serverEligibility);
+      const gate = resolveStudentActionGate({
+        eligibility: serverEligibility || {
+          role: "student",
+          blockCode: error.data.code,
+          discoveryBlockCode: error.data.code,
+          graduationExpired: error.data.code === "GRADUATION_EXPIRED",
+          verificationStatus:
+            error.data.code === "PENDING_ACTION_LIMIT_REACHED" ? "pending" : "not_submitted",
+          canSaveInternships: false,
+          canSwipeDiscover: false,
+          blockMessage: error.message,
+        },
+        action,
+      });
+      setToastMessage("");
+      setStudentAccessBanner(
+        gate.banner || {
+          code: error.data.code,
+          title: "Verification required",
+          message: error.message,
+          ctaLabel: error.data.code === "GRADUATION_EXPIRED" ? "Contact Support" : "Verify Profile",
+          href: error.data.code === "GRADUATION_EXPIRED" ? "/help" : "/verification",
+        }
+      );
+      return true;
+    }
+    return false;
+  };
+
   // Persist card swipes before removing cards from the current deck.
   const handleCardSwipe = async (direction) => {
     if (buttonSwipeDirection || rejectConfirmCard || isRejectingSaved) return;
@@ -372,6 +499,9 @@ export default function InternshipsPage() {
     const action = actionMap[direction];
     if (!action) return;
 
+    if (guardGuestAction(action)) return;
+    if (guardStudentEligibilityAction(action)) return;
+
     // If student chooses Reject/Skip on an internship that is currently saved, show confirmation dialog
     if (action === "rejected" && activeCard.isSaved) {
       setRejectConfirmCard(activeCard);
@@ -382,7 +512,8 @@ export default function InternshipsPage() {
       if (action === "accepted" && activeCard.isApplied) {
         showToast(`Already applied to ${activeCard.roleTitle}`);
       } else {
-        await saveInternshipAction(activeCard.id, action);
+        const actionRes = await saveInternshipAction(activeCard.id, action);
+        applyPostActionEligibility(actionRes);
         const messages = {
           right: `Interested in ${activeCard.roleTitle}`,
           left: `Skipped ${activeCard.roleTitle}`,
@@ -393,13 +524,11 @@ export default function InternshipsPage() {
 
       setCards((previousCards) => {
         const remaining = previousCards.filter((card) => card.id !== activeCard.id);
-        if (remaining.length <= 2 && pagination.hasNextPage && !loadingMore) {
-          loadMoreInternships();
-        }
         return remaining;
       });
       fetchMyActions();
     } catch (error) {
+      if (handleStudentEligibilityError(error, action)) return;
       showToast(error.message || "Unable to save internship action.");
     }
   };
@@ -426,6 +555,9 @@ export default function InternshipsPage() {
     const action = actionMap[direction];
     if (!action) return;
 
+    if (guardGuestAction(action)) return;
+    if (guardStudentEligibilityAction(action)) return;
+
     // If student chooses Reject/Skip on an internship that is currently saved, show confirmation dialog
     if (action === "rejected" && activeCard.isSaved) {
       setRejectConfirmCard(activeCard);
@@ -438,7 +570,8 @@ export default function InternshipsPage() {
       if (action === "accepted" && activeCard.isApplied) {
         showToast(`Already applied to ${activeCard.roleTitle}`);
       } else {
-        await saveInternshipAction(activeCard.id, action);
+        const actionRes = await saveInternshipAction(activeCard.id, action);
+        applyPostActionEligibility(actionRes);
         const messages = {
           right: `Interested in ${activeCard.roleTitle}`,
           left: `Skipped ${activeCard.roleTitle}`,
@@ -449,13 +582,11 @@ export default function InternshipsPage() {
 
       setCards((previousCards) => {
         const remaining = previousCards.filter((card) => card.id !== activeCard.id);
-        if (remaining.length <= 2 && pagination.hasNextPage && !loadingMore) {
-          loadMoreInternships();
-        }
         return remaining;
       });
       fetchMyActions();
     } catch (error) {
+      if (handleStudentEligibilityError(error, action)) return;
       showToast(error.message || "Unable to save internship action.");
     } finally {
       setButtonSwipeDirection(null);
@@ -469,6 +600,8 @@ export default function InternshipsPage() {
 
   const handleConfirmRemoveFromSavedAndReject = async () => {
     if (!rejectConfirmCard || isRejectingSaved) return;
+    if (guardGuestAction("rejected")) return;
+    if (guardStudentEligibilityAction("rejected")) return;
     setIsRejectingSaved(true);
 
     try {
@@ -483,15 +616,13 @@ export default function InternshipsPage() {
         const remaining = previousCards.filter(
           (card) => card.id !== rejectConfirmCard.id
         );
-        if (remaining.length <= 2 && pagination.hasNextPage && !loadingMore) {
-          loadMoreInternships();
-        }
         return remaining;
       });
 
       fetchMyActions();
       setRejectConfirmCard(null);
     } catch (error) {
+      if (handleStudentEligibilityError(error, "rejected")) return;
       showToast(error.message || "Unable to reject saved internship.");
     } finally {
       setIsRejectingSaved(false);
@@ -500,25 +631,15 @@ export default function InternshipsPage() {
 
   // Unsave an internship and update views
   const handleUnsave = async (internshipId, roleTitle) => {
+    if (guardGuestAction("unsaved")) return;
     try {
       await saveInternshipAction(internshipId, "unsaved");
       showToast(`Removed "${roleTitle}" from saved`);
       await fetchMyActions();
       await fetchInternships(filters, false);
     } catch (error) {
+      if (handleStudentEligibilityError(error, "unsaved")) return;
       showToast(error.message || "Unable to unsave internship.");
-    }
-  };
-
-  // Accept / express interest from saved view
-  const handleAcceptFromSaved = async (internshipId, roleTitle) => {
-    try {
-      await saveInternshipAction(internshipId, "accepted");
-      showToast(`Interested in "${roleTitle}"`);
-      await fetchMyActions();
-      await fetchInternships(filters, false);
-    } catch (error) {
-      showToast(error.message || "Unable to accept internship.");
     }
   };
 
@@ -568,6 +689,17 @@ export default function InternshipsPage() {
 
       <div className="flex-1 md:ml-[220px] ml-0 flex flex-col h-screen overflow-hidden relative">
         <DashboardHeader />
+        <StudentVerificationReminderModal
+          isOpen={Boolean(studentAccessBanner)}
+          onClose={() => setStudentAccessBanner(null)}
+          onNavigate={() => setStudentAccessBanner(null)}
+          title={studentAccessBanner?.title || "Student Verification Needed"}
+          description={studentAccessBanner?.code === "GRADUATION_EXPIRED"
+            ? studentAccessBanner.message
+            : VERIFICATION_REMINDER_DESCRIPTION}
+          ctaLabel={studentAccessBanner?.ctaLabel || "Verify Profile"}
+          href={studentAccessBanner?.href || "/verification"}
+        />
 
         {/* Toast notifications */}
         <AnimatePresence>
@@ -587,6 +719,95 @@ export default function InternshipsPage() {
         <main className="flex-1 flex flex-col items-center px-4 sm:px-6 py-0 overflow-y-auto min-h-0">
           {/* ──── Search Bar & Filter Button (Sticky) ──── */}
           <div className="sticky top-0 z-20 bg-[#F7F9F9] pt-3 sm:pt-4 pb-2 sm:pb-3 w-full max-w-3xl mx-auto shrink-0">
+            <AnimatePresence>
+              {guestLoginBanner && (
+                <motion.div
+                  id="guest-login-banner"
+                  data-testid="guest-login-banner"
+                  role="alert"
+                  aria-live="polite"
+                  initial={{ opacity: 0, y: -12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  onClick={(event) => {
+                    if (!event.target.closest("button, a")) {
+                      router.push(guestLoginBanner.loginPath || "/login");
+                    }
+                  }}
+                  className="mb-3 w-full rounded-2xl border-2 border-[#4B9C93] bg-[#0F4C45] text-white shadow-lg shadow-[#0F4C45]/15 cursor-pointer transition-colors hover:bg-[#135D54]"
+                >
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5">
+                    <Link
+                      href={guestLoginBanner.loginPath || "/login"}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-xl"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#99F6E4]">
+                          <LogIn className="h-4 w-4 sm:h-5 sm:w-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-bold text-white leading-snug">
+                            {guestLoginBanner.title}
+                          </p>
+                          <p className="text-[11px] sm:text-xs text-[#CCFBF1] mt-0.5 leading-snug">
+                            {guestLoginBanner.message}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 sm:gap-1.5 rounded-full bg-white px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-[#0F4C45] shadow-xs">
+                        {guestLoginBanner.ctaLabel || "Log in"}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      aria-label="Dismiss login reminder"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setGuestLoginBanner(null);
+                      }}
+                      className="shrink-0 rounded-full p-1.5 text-[#CCFBF1] hover:bg-white/15 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {authResolved &&
+              authUser?.role === "student" &&
+              effectiveStudentEligibility &&
+              !effectiveStudentEligibility.isVerified &&
+              activeTab === "Internships" && (
+                <div
+                  data-testid="unverified-browsing-banner"
+                  role="status"
+                  className="mb-3 w-full rounded-2xl border border-amber-200 bg-amber-50/95 px-4 py-3 text-amber-950 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-amber-950">
+                        {effectiveStudentEligibility.graduationExpired
+                          ? "Graduation Eligibility Expired"
+                          : effectiveStudentEligibility.verificationStatus === "pending"
+                          ? "Verification Pending — Browsing Mode"
+                          : "Unverified Account — Browsing Mode"}
+                      </p>
+                      <p className="text-[11px] sm:text-xs text-amber-900 mt-0.5 leading-relaxed">
+                        Verify your profile to get access to all student features.
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href="/verification"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#135D54] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors"
+                  >
+                    <span>Verify Profile</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
             <div className="flex items-center gap-2.5 sm:gap-3">
             {/* Search Input Container */}
             <div className="flex-1 relative flex items-center bg-white border-2 border-[#E5E6E5] rounded-full h-11 sm:h-12 px-4 sm:px-5 shadow-xs focus-within:border-[#4B9C93] focus-within:ring-2 focus-within:ring-[#4B9C93]/15 transition-all">
@@ -801,14 +1022,20 @@ export default function InternshipsPage() {
             <div className="w-full flex flex-col items-center justify-start sm:justify-center my-auto py-2 shrink-0 min-h-0">
               {/* Internship Swipe Deck */}
               <div className="relative w-full max-w-[360px] sm:max-w-[400px] md:max-w-[430px] lg:max-w-[450px] h-[410px] sm:h-[420px] md:h-[440px] max-h-[calc(100vh-230px)] mb-3 sm:mb-5 flex items-center justify-center shrink-0">
-                {loading || loadingMore ? (
+                {loadMoreError && !loading && !loadingMore && (
+                  <button type="button" onClick={loadMoreInternships}
+                    className="mb-3 text-xs font-semibold text-[#4B9C93] underline">
+                    Retry loading more internships
+                  </button>
+                )}
+                {loading || (loadingMore && filteredCards.length === 0) ? (
                   <div className="flex flex-col items-center gap-3 text-sm text-gray-500">
                     <div className="w-8 h-8 border-4 border-[#4B9C93]/20 border-t-[#4B9C93] rounded-full animate-spin" />
                     {isReloading ? "Reloading internships..." : loadingMore ? "Loading more internships..." : "Loading internships..."}
                   </div>
                 ) : apiError ? (
                   <div className="w-full h-full bg-white rounded-2xl p-6 text-center shadow-lg flex flex-col items-center justify-center">
-                    <p className="text-sm text-red-600 mb-4">{apiError}</p>
+                    <p className="text-sm text-gray-600 mb-4">{apiError}</p>
 
                     <button
                       type="button"
@@ -828,6 +1055,9 @@ export default function InternshipsPage() {
                         isTopCard={index === 0}
                         indexOffset={index}
                         onSwipe={handleCardSwipe}
+                        onOpenDetails={
+                          index === 0 ? handleOpenInternshipDetails : undefined
+                        }
                         swipeDirection={
                           index === 0 ? buttonSwipeDirection : null
                         }
@@ -847,13 +1077,17 @@ export default function InternshipsPage() {
                     <h3 className="text-lg sm:text-xl font-bold text-gray-900 mb-1">
                       {emptyDeckReason === "no_filter_matches" || searchQuery
                         ? "No matches found"
-                        : "All caught up! 🎉"}
+                        : emptyDeckReason === "no_internships"
+                          ? "No internships available"
+                          : "All caught up!"}
                     </h3>
 
                     <p className="text-xs sm:text-sm text-gray-500 max-w-[320px] mb-4 leading-relaxed">
                       {emptyDeckReason === "no_filter_matches" || searchQuery
                         ? "No internships match your current search or filters. Try adjusting your filters or reload to check for opportunities."
-                        : "No more new internships in the discovery deck. You can reload the list to review the opportunities again."}
+                        : emptyDeckReason === "no_internships"
+                          ? "No internships are currently available. Please check back later or reload to check for new opportunities."
+                          : "No more new internships in the discovery deck. You can reload the list to review the opportunities again."}
                     </p>
 
                     <button
@@ -918,6 +1152,7 @@ export default function InternshipsPage() {
                 <div className="flex flex-col items-center gap-1">
                   <button
                     id="action-accept"
+                    data-testid="action-accept"
                     type="button"
                     onClick={() => triggerButtonSwipe("right")}
                     disabled={actionsDisabled}
@@ -928,7 +1163,7 @@ export default function InternshipsPage() {
                         : "hover:bg-[#E6F7F3] hover:scale-110 active:scale-95 cursor-pointer"
                     }`}
                   >
-                    <Check className="w-5 h-5 sm:w-5.5 sm:h-5.5" strokeWidth={2.5} />
+                    <Check className="w-6 h-6 stroke-[2.5]" />
                   </button>
                   <span className="text-[11px] sm:text-xs text-gray-500 font-medium">
                     Accept
@@ -965,162 +1200,27 @@ export default function InternshipsPage() {
             </div>
           ) : activeTab === "Saved" ? (
             /* ──────────────── SAVED INTERNSHIPS VIEW ──────────────── */
-            <div className="w-full max-w-[720px] flex flex-col gap-4 mb-8">
-              <div className="flex items-center justify-between mb-2">
-                <div>
-                  <h2 className="text-xl font-bold text-gray-900">
-                    Saved Internships
-                  </h2>
-                  <p className="text-xs text-gray-500">
-                    Opportunities you bookmarked to review or apply later.
-                  </p>
-                </div>
-                <span className="text-xs font-semibold bg-[#E6F7F3] text-[#4B9C93] px-3 py-1 rounded-full">
-                  {filteredSavedItems.length} Saved
-                </span>
-              </div>
-
-              {loadingActions ? (
-                <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-gray-500">
-                  <div className="w-8 h-8 border-4 border-[#4B9C93]/20 border-t-[#4B9C93] rounded-full animate-spin" />
-                  Loading your saved internships...
-                </div>
-              ) : filteredSavedItems.length > 0 ? (
-                filteredSavedItems.map((item) => {
-                  const intern = item.internship;
-                  const isAccepted = item.decision === "accepted";
-
-                  return (
-                    <motion.div
-                      key={intern._id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm hover:shadow-md transition-shadow flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <h3 className="font-bold text-gray-900 text-base truncate">
-                            {intern.role || "Internship"}
-                          </h3>
-                          {intern.isVerified && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#4B9C93] bg-[#E6F7F3] px-2 py-0.5 rounded-full">
-                              <BadgeCheck className="w-3 h-3" />
-                              Verified
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="text-sm font-medium text-gray-600 mb-2">
-                          {intern.company || "Company"}
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-500 mb-3">
-                          <span className="inline-flex items-center gap-1">
-                            <Monitor className="w-3.5 h-3.5 text-gray-400" />
-                            {intern.mode || "remote"}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-gray-400" />
-                            {intern.location || "Remote"}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Wallet className="w-3.5 h-3.5 text-gray-400" />
-                            {formatStipend(intern)}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <CalendarDays className="w-3.5 h-3.5 text-gray-400" />
-                            {intern.duration || "N/A"}
-                          </span>
-                        </div>
-
-                        {/* Skills */}
-                        {Array.isArray(intern.skills) && intern.skills.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {intern.skills.slice(0, 4).map((skill) => (
-                              <span
-                                key={skill}
-                                className="text-[10px] font-semibold text-[#4B9C93] bg-[#E6F7F3] px-2.5 py-0.5 rounded-full"
-                              >
-                                {skill}
-                              </span>
-                            ))}
-                            {intern.skills.length > 4 && (
-                              <span className="text-[10px] text-gray-400 self-center">
-                                +{intern.skills.length - 4} more
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Action buttons */}
-                      <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                        {isAccepted ? (
-                          <span className="text-xs font-semibold text-[#4B9C93] bg-[#E6F7F3] px-3.5 py-2 rounded-full flex items-center gap-1.5 border border-[#4B9C93]/20">
-                            <CheckCircle className="w-4 h-4" />
-                            Accepted
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleAcceptFromSaved(intern._id, intern.role)
-                            }
-                            className="px-4 py-2 bg-[#4B9C93] text-white text-xs font-semibold rounded-full hover:bg-[#3d867e] active:scale-95 transition-all shadow-sm shadow-[#4B9C93]/20 flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            Accept / Apply
-                          </button>
-                        )}
-
-                        {intern.applicationUrl && (
-                          <a
-                            href={intern.applicationUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-2 text-gray-500 hover:text-gray-800 hover:bg-gray-100 border border-gray-200 rounded-full transition-all"
-                            title="Visit external application portal"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                          </a>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleUnsave(intern._id, intern.role)
-                          }
-                          className="px-3 py-2 text-red-500 hover:bg-red-50 hover:border-red-300 border border-red-200 text-xs font-semibold rounded-full transition-all flex items-center gap-1 cursor-pointer"
-                          title="Remove from saved"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Unsave
-                        </button>
-                      </div>
-                    </motion.div>
-                  );
-                })
-              ) : (
-                <div className="bg-white rounded-2xl p-10 border border-gray-200 shadow-sm text-center flex flex-col items-center">
-                  <div className="w-14 h-14 rounded-full bg-[#E6F7F3] flex items-center justify-center text-[#4B9C93] mb-4">
-                    <Bookmark className="w-7 h-7" />
-                  </div>
-                  <h3 className="text-lg font-bold text-gray-900 mb-1">
-                    No saved internships
-                  </h3>
-                  <p className="text-sm text-gray-500 max-w-[320px] mb-5">
-                    Click the bookmark button on any internship card in the Discovery Deck to save it here.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("Internships")}
-                    className="px-6 py-2.5 rounded-full bg-[#4B9C93] text-white text-sm font-semibold hover:bg-[#3d867e] transition-all"
-                  >
-                    Go to Discovery Deck
-                  </button>
-                </div>
+            <SavedInternshipsView
+              savedItems={filteredSavedItems}
+              totalSavedCount={savedItems.length}
+              loading={loadingActions}
+              isBlocked={Boolean(
+                authResolved &&
+                  authUser?.role === "student" &&
+                  effectiveStudentEligibility &&
+                  !effectiveStudentEligibility.canViewSavedInternships
               )}
-            </div>
+              isGraduationExpired={Boolean(effectiveStudentEligibility?.graduationExpired)}
+              blockedMessage={
+                effectiveStudentEligibility?.graduationExpired
+                  ? effectiveStudentEligibility.blockMessage
+                  : ""
+              }
+              hasSearchFilter={Boolean(searchQuery.trim())}
+              onUnsave={handleUnsave}
+              onDetailClick={handleDetailLinkClick}
+              onBrowseInternships={() => setActiveTab("Internships")}
+            />
           ) : activeTab === "Accepted" ? (
             /* ──────────────── ACCEPTED INTERNSHIPS VIEW ──────────────── */
             <div className="w-full max-w-[720px] flex flex-col gap-4 mb-8">
@@ -1157,7 +1257,13 @@ export default function InternshipsPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
                           <h3 className="font-bold text-gray-900 text-base truncate">
-                            {intern.role || "Internship"}
+                            <Link
+                              href={`/student/internships/${intern._id}`}
+                              onClick={handleDetailLinkClick}
+                              className="hover:text-[#4B9C93] transition-colors"
+                            >
+                              {intern.role || "Internship"}
+                            </Link>
                           </h3>
                           {intern.isVerified && (
                             <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#4B9C93] bg-[#E6F7F3] px-2 py-0.5 rounded-full">
@@ -1174,12 +1280,14 @@ export default function InternshipsPage() {
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-500 mb-3">
                           <span className="inline-flex items-center gap-1">
                             <Monitor className="w-3.5 h-3.5 text-gray-400" />
-                            {intern.mode || "remote"}
+                            {formatWorkMode(intern.mode)}
                           </span>
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-gray-400" />
-                            {intern.location || "Remote"}
-                          </span>
+                          {formatLocation(intern.location, intern.mode) && (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-gray-400" />
+                              {formatLocation(intern.location, intern.mode)}
+                            </span>
+                          )}
                           <span className="inline-flex items-center gap-1">
                             <Wallet className="w-3.5 h-3.5 text-gray-400" />
                             {formatStipend(intern)}
@@ -1212,7 +1320,7 @@ export default function InternshipsPage() {
                           Accepted / Interested
                         </span>
 
-                        {intern.applicationUrl && (
+                        {intern.applicationUrl ? (
                           <a
                             href={intern.applicationUrl}
                             target="_blank"
@@ -1222,6 +1330,14 @@ export default function InternshipsPage() {
                             <ExternalLink className="w-3.5 h-3.5" />
                             Apply on Portal
                           </a>
+                        ) : (
+                          <Link
+                            href={`/student/internships/${intern._id}`}
+                            onClick={handleDetailLinkClick}
+                            className="px-4 py-2 bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs font-semibold rounded-full transition-all flex items-center gap-1.5 shadow-sm"
+                          >
+                            Apply Now
+                          </Link>
                         )}
                       </div>
                     </motion.div>

@@ -32,7 +32,7 @@ const options = {
 ### ShowMySkills — Student Skills Verification & Internship Marketplace API
 
 An open-source, production-grade Express REST API powering the ShowMySkills platform.
-Features role-based access control (Student, Company, College, Admin), ATS job applications, skill benchmark challenge assessments, real-time messaging, and multi-tier security.
+Features role-based access control (Student, Company, Campus Ambassador, Admin), ATS job applications, skill benchmark challenge assessments, real-time messaging, and multi-tier security.
 
 ---
 
@@ -46,7 +46,7 @@ Features role-based access control (Student, Company, College, Admin), ATS job a
       contact: {
         name: 'ShowMySkills Engineering Team',
         url: 'https://showmyskills.xyphx.com',
-        email: 'support@showmyskills.xyphx.com',
+        email: 'support@xyphx.com',
       },
       license: {
         name: 'MIT License',
@@ -97,15 +97,19 @@ Features role-based access control (Student, Company, College, Admin), ATS job a
       },
       {
         name: 'Admin Portal',
-        description: 'Platform executive KPIs, student role tags (Maintainer, Ambassador), internship moderation, and analytics.',
+        description: 'Platform executive KPIs, student community tags (Student, Contributor, Promoter, Ambassador, Maintainer, Admin), internship moderation, and analytics.',
       },
       {
         name: 'Admin Application',
-        description: 'Multi-step email OTP verification and credential application workflow for authorized admin access.',
+        description: 'Student applications and administrative role decisions.',
       },
       {
         name: 'File Uploads',
         description: 'Secure file upload endpoints for profile avatars, resumes, certificates, and logos.',
+      },
+      {
+        name: 'Centralized Storage',
+        description: 'XyphX Centralized Object Storage Service integration (storage.xyphx.com) for CDN media delivery.',
       },
       {
         name: 'Support & FAQ',
@@ -164,13 +168,16 @@ Features role-based access control (Student, Company, College, Admin), ATS job a
             phone: { type: 'string', example: '+1-555-0199' },
             role: {
               type: 'string',
-              enum: ['student', 'company', 'college', 'admin'],
+              enum: ['student', 'company', 'ambassador', 'admin'],
               example: 'student',
             },
+            accountType: {type:'string',enum:['individual','company']},
+            roles: {type:'array',items:{type:'string'}},
+            activeRole: {type:'string',enum:['student','company','ambassador','admin']},
             roleTag: {
               type: 'string',
-              enum: ['Admin', 'Maintainer', 'Promoter', 'Contributor', 'Ambassador', 'Regular'],
-              example: 'Maintainer',
+              enum: ['Student', 'Contributor', 'Promoter', 'Ambassador', 'Maintainer', 'Admin'],
+              example: 'Student',
             },
             headline: { type: 'string', example: 'Full Stack Engineer & Open Source Contributor' },
             bio: { type: 'string', example: 'Computer Science student passionate about distributed systems.' },
@@ -180,8 +187,10 @@ Features role-based access control (Student, Company, College, Admin), ATS job a
             collegeId: { type: 'string', example: 'UNI-2022-CS-042' },
             collegeIdVerified: { type: 'boolean', example: true },
             emailVerified: { type: 'boolean', example: true },
-            profileIcon: { type: 'string', example: 'http://localhost:5000/uploads/avatars/avatar-1.jpg' },
-            resumeUrl: { type: 'string', example: 'http://localhost:5000/uploads/resumes/resume-1.pdf' },
+            profileIcon: { type: 'string', example: 'https://storage.xyphx.com/files/avatar-1.jpg' },
+            profileIconFileId: { type: 'string', example: 'file_abc123' },
+            resumeUrl: { type: 'string', example: 'https://storage.xyphx.com/files/resume-1.pdf' },
+            resumeFileId: { type: 'string', example: 'file_def456' },
             reputationScore: { type: 'integer', example: 92 },
             skills: {
               type: 'array',
@@ -219,7 +228,13 @@ Features role-based access control (Student, Company, College, Admin), ATS job a
             mode: { type: 'string', enum: ['remote', 'onsite', 'hybrid'], example: 'remote' },
             department: { type: 'string', example: 'Engineering' },
             track: { type: 'string', example: 'Development' },
+            posterImage: { type: 'string', example: 'https://storage.xyphx.com/files/poster-1.png' },
+            posterImageFileId: { type: 'string', example: 'file_poster789' },
             stipend: { type: 'string', example: '₹25,000 / month' },
+            compensationType: { type: 'string', enum: ['paid', 'unpaid', 'skill-based', 'flexible'], example: 'paid' },
+            stipendMode: { type: 'string', enum: ['fixed', 'range'], example: 'range' },
+            stipendMin: { type: 'number', example: 25000 },
+            stipendMax: { type: 'number', example: 35000 },
             duration: { type: 'string', example: '6 Months' },
             description: { type: 'string', example: 'Work directly on high-scale microservices and responsive dashboards.' },
             skills: { type: 'array', items: { type: 'string' }, example: ['React', 'Node.js', 'PostgreSQL'] },

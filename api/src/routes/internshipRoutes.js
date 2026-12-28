@@ -5,8 +5,10 @@ import {
   createNewInternship,
   updateExistingInternship,
   removeInternship,
+  getMyDefaultApplicationQuestions,
+  updateMyDefaultApplicationQuestions,
 } from '../controllers/internshipController.js';
-import { authMiddleware } from '../middleware/authMiddleware.js';
+import { authMiddleware, optionalAuthMiddleware } from '../middleware/authMiddleware.js';
 import { validateInternshipPayload } from '../validators/internshipValidator.js';
 
 const router = express.Router();
@@ -166,6 +168,9 @@ const router = express.Router();
 router.get('/', listInternships);
 router.post('/', authMiddleware, validateInternshipPayload, createNewInternship);
 
+router.get('/company/default-questions', authMiddleware, getMyDefaultApplicationQuestions);
+router.put('/company/default-questions', authMiddleware, updateMyDefaultApplicationQuestions);
+
 /**
  * @openapi
  * /api/internships/{id}:
@@ -313,7 +318,7 @@ router.post('/', authMiddleware, validateInternshipPayload, createNewInternship)
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get('/:id', internshipDetails);
+router.get('/:id', optionalAuthMiddleware, internshipDetails);
 router.put('/:id', authMiddleware, validateInternshipPayload, updateExistingInternship);
 router.delete('/:id', authMiddleware, removeInternship);
 

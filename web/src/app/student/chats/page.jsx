@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import DashboardSidebar from "@/components/DashboardSidebar";
@@ -19,14 +19,23 @@ import {
   UserCheck,
   Circle,
   ExternalLink,
+  ShieldAlert,
 } from "lucide-react";
 import StudentRoleTag, { STUDENT_ROLE_TAGS } from "@/components/StudentRoleTag";
-import { chatService } from "@/services/apiClient";
+import { apiRequest, chatService } from "@/services/apiClient";
+import { useAuth } from "@/hooks/useAuth";
+import { formatStarCount } from "@/utils/formatStarCount.mjs";
+import { deriveStudentEligibilityFromUser } from "@/features/internships/feedUtils.mjs";
 
 function ChatsContent() {
   const searchParams = useSearchParams();
   const paramUserId = searchParams.get("user");
   const paramUserName = searchParams.get("name");
+  const { user: authUser, authResolved } = useAuth();
+  const studentEligibility = useMemo(
+    () => deriveStudentEligibilityFromUser(authUser),
+    [authUser]
+  );
 
   const [conversations, setConversations] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
@@ -34,50 +43,104 @@ function ChatsContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isTypingReply, setIsTypingReply] = useState(false);
   const [mobileViewChat, setMobileViewChat] = useState(false);
+  const [chatGateError, setChatGateError] = useState(null);
   const messagesEndRef = useRef(null);
 
-  // Fetch conversations from API directly
+  const currentUserId = () => {
+    try { return JSON.parse(localStorage.getItem("user") || "{}")._id || JSON.parse(localStorage.getItem("user") || "{}").id || ""; } catch { return ""; }
+  };
+
+  const toConversationView = (conversation) => {
+    const person = conversation.otherUser || {};
+    return {
+      id: String(conversation.id || conversation._id),
+      receiverId: String(person._id || person.id || ""),
+      name: person.name || "Conversation",
+      tag: person.roleTag || null,
+      role: person.headline || person.role || "Member",
+      college: person.college || "",
+      avatar: person.profileIcon || `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name || "User")}&background=4B9C93&color=fff&size=100`,
+      score: Number(person.starCount ?? 0),
+      online: false,
+      lastTime: conversation.lastMessageAt ? new Date(conversation.lastMessageAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
+      unread: Number(conversation.unread || 0),
+      messages: [],
+    };
+  };
+
+  const loadMessages = async (conversationId) => {
+    const result = await chatService.getMessages(conversationId);
+    const userId = String(currentUserId());
+    const messages = (Array.isArray(result) ? result : []).map((message) => ({
+      id: String(message._id || message.id),
+      sender: String(message.sender?._id || message.sender || "") === userId ? "me" : "them",
+      text: message.text || "",
+      time: message.time || (message.createdAt ? new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""),
+      status: message.status || "sent",
+    }));
+    setConversations((previous) => previous.map((conversation) => conversation.id === String(conversationId) ? { ...conversation, messages, unread: 0 } : conversation));
+    await chatService.markAsRead(conversationId);
+  };
+
+  // Fetch conversations from API directly and enforce student verification gate
   useEffect(() => {
+    if (!authResolved) return;
+    if (authUser?.role === "student" && !studentEligibility?.canUseChats) {
+      setConversations([]);
+      setActiveChatId(null);
+      setChatGateError({
+        code: studentEligibility?.blockCode || "VERIFICATION_REQUIRED",
+        message: studentEligibility?.blockMessage || "Student profile verification is required to access student chats.",
+      });
+      return;
+    }
+
     let isMounted = true;
-    chatService.getConversations().then((res) => {
-      if (isMounted && res && Array.isArray(res) && res.length > 0) {
-        setConversations(res);
-        setActiveChatId(res[0]._id || res[0].id);
-      }
-    }).catch(() => {});
+    apiRequest("/chats/conversations", "GET")
+      .then((payload) => {
+        if (!isMounted) return;
+        const res = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
+        setChatGateError(null);
+        const mapped = res.map(toConversationView);
+        const existing = mapped.find((conversation) => conversation.receiverId === paramUserId);
+        const name = paramUserName || "Hiring Team";
+        const pending = paramUserId && !existing ? {
+          id: `pending-${paramUserId}`,
+          receiverId: paramUserId,
+          name,
+          role: "Member",
+          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=4B9C93&color=fff&size=100`,
+          messages: [],
+        } : null;
+        setConversations(pending ? [pending, ...mapped] : mapped);
+        setActiveChatId(existing?.id || pending?.id || mapped[0]?.id || null);
+        setMobileViewChat(Boolean(paramUserId));
+      })
+      .catch((error) => {
+        if (!isMounted) return;
+        const code = error?.data?.code || error?.code;
+        if (
+          error?.status === 403 ||
+          code === "VERIFICATION_REQUIRED" ||
+          code === "GRADUATION_EXPIRED"
+        ) {
+          setConversations([]);
+          setActiveChatId(null);
+          setChatGateError({
+            code: code || "VERIFICATION_REQUIRED",
+            message: error?.message || "Student profile verification is required to access student chats.",
+          });
+        }
+      });
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [authResolved, authUser?.role, studentEligibility?.canUseChats, studentEligibility?.blockCode, studentEligibility?.blockMessage, paramUserId, paramUserName]);
 
-  // Auto-select or create candidate thread if URL contains user & name params
   useEffect(() => {
-    if (paramUserId) {
-      const numId = parseInt(paramUserId, 10);
-      const existing = conversations.find((c) => c.id === numId);
-      if (existing) {
-        setActiveChatId(numId);
-        setMobileViewChat(true);
-      } else if (paramUserName) {
-        // Create new thread for candidate
-        const newThread = {
-          id: numId,
-          name: decodeURIComponent(paramUserName),
-          role: "Candidate",
-          college: "",
-          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(decodeURIComponent(paramUserName))}&background=4B9C93&color=fff&size=100`,
-          score: 0,
-          online: false,
-          lastTime: "Just now",
-          unread: 0,
-          messages: [],
-        };
-        setConversations((prev) => [newThread, ...prev]);
-        setActiveChatId(numId);
-        setMobileViewChat(true);
-      }
-    }
-  }, [paramUserId, paramUserName]);
+    if (!activeChatId || String(activeChatId).startsWith("pending-")) return;
+    loadMessages(activeChatId).catch(() => {});
+  }, [activeChatId]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -86,7 +149,7 @@ function ChatsContent() {
 
   const activeChat = conversations.find((c) => c.id === activeChatId) || conversations[0];
 
-  const handleSendMessage = (textToSend) => {
+  const handleSendMessage = async (textToSend) => {
     const text = (textToSend || inputText).trim();
     if (!text || !activeChat) return;
 
@@ -112,10 +175,21 @@ function ChatsContent() {
       })
     );
 
-    // Call chatService in background; fails gracefully if backend is offline
-    chatService.sendMessage(text, activeChat.id, activeChat.conversationId || activeChat.id);
-
     setInputText("");
+    try {
+      const response = await chatService.sendMessage(
+        text,
+        activeChat.receiverId,
+        String(activeChat.id).startsWith("pending-") ? null : activeChat.id
+      );
+      const conversationId = response?.conversationId || response?.data?.conversationId;
+      if (conversationId && String(activeChat.id).startsWith("pending-")) {
+        setConversations((previous) => previous.map((item) => item.id === activeChat.id ? { ...item, id: String(conversationId) } : item));
+        setActiveChatId(String(conversationId));
+      }
+    } catch {
+      // Keep the locally visible message so the page remains usable while offline.
+    }
   };
 
   const filteredConversations = conversations.filter((c) =>
@@ -128,6 +202,60 @@ function ChatsContent() {
     `🚀 Would you be open to collaborating on a hackathon project?`,
     `✨ Really impressed with your verified technical projects!`,
   ];
+
+  const isChatRestricted =
+    Boolean(chatGateError) ||
+    (authResolved && authUser?.role === "student" && !studentEligibility?.canUseChats);
+
+  if (isChatRestricted) {
+    const profileIncomplete =
+      chatGateError?.code === "PROFILE_INCOMPLETE" ||
+      studentEligibility?.blockCode === "PROFILE_INCOMPLETE";
+    const expired = chatGateError?.code === "GRADUATION_EXPIRED" || Boolean(studentEligibility?.graduationExpired);
+    return (
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
+        <div
+          data-testid="student-chats-verification-gate"
+          role="region"
+          aria-label="Student verification required for chats"
+          className="w-full max-w-lg rounded-3xl bg-white border border-amber-200 shadow-sm p-7 sm:p-9 text-center space-y-4"
+        >
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 mx-auto flex items-center justify-center border border-amber-200">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900">
+              {profileIncomplete
+                ? "Complete 100% Profile for Student Chats"
+                : expired
+                ? "Graduation Eligibility Expired"
+                : "Verification Required for Student Chats"}
+            </h2>
+            <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+              {profileIncomplete || expired
+                ? chatGateError?.message || studentEligibility?.blockMessage
+                : "Student profile verification is required before opening direct chats or messaging recruiters and peers. Meanwhile, you can continue browsing all open internships."}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+            <Link
+              href={profileIncomplete ? "/settings" : "/verification"}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#135D54] px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition-colors"
+            >
+              <span>{profileIncomplete ? "Complete Profile" : "Verify Profile"}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/student/internships"
+              className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white hover:bg-gray-50 px-5 py-2.5 text-xs sm:text-sm font-semibold text-gray-700 transition-colors"
+            >
+              Browse Internships
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
@@ -264,7 +392,7 @@ function ChatsContent() {
                     <div className="h-4 px-1.5 rounded bg-[#CCFBF1] flex items-center gap-0.5 shrink-0">
                       <Star className="w-2.5 h-2.5 fill-[#5CA59D] text-[#5CA59D]" />
                       <span className="text-[9px] font-bold text-[#0D9488]">
-                        {activeChat.score}
+                        {formatStarCount(activeChat.score)}
                       </span>
                     </div>
                   </div>
@@ -433,7 +561,7 @@ export default function StudentChatsPage() {
       <div className="flex-1 md:ml-[220px] ml-0 flex flex-col h-screen min-h-0 overflow-hidden relative">
         <DashboardHeader
           title="Chats"
-          subtitle="Direct peer-to-peer messaging with student creators and peers"
+          subtitle="Message peers and recruiters on the Free plan during beta"
         />
 
         <main className="flex-1 flex flex-col min-h-0 overflow-hidden">

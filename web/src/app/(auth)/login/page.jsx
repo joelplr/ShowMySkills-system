@@ -1,45 +1,57 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { authService } from "@/services/apiClient";
+import { getUserDashboardPath, getUserRole } from "@/hooks/useAuth";
+import { markLoginVerificationReminderPending } from "@/features/verification/verificationUtils.mjs";
+import GoogleContinue from "@/features/auth/GoogleContinue";
 
 const roleConfigs = {
   student: {
     title: "Student  Log In",
     tagline: "Show your skills. Discover your\nopportunities.",
     emailLabel: "Email Address",
-    emailPlaceholder: "you@university.edu",
-    illustration: "/SignIn/StudentLogin.png",
+    emailPlaceholder: "name@xyphx.com",
     dashboardRoute: "/student/internships",
   },
   company: {
     title: "Company Log In",
     tagline: "Find the talent that brings your\nnext big idea to life.",
     emailLabel: "Office Email Address",
-    emailPlaceholder: "hello@xyzcompany.com",
-    illustration: "/SignIn/CompanyLogin.png",
+    emailPlaceholder: "company@xyphx.com",
     dashboardRoute: "/company/dashboard",
   },
-  college: {
-    title: "College Log In",
-    tagline: "Improve placement outcomes and manage\nstudent talent with showmyskills.",
-    emailLabel: "College Email Address",
-    emailPlaceholder: "admin@college.edu",
-    illustration: "/SignIn/CompanyLogin.png",
-    dashboardRoute: "/college/dashboard",
+  ambassador: {
+    title: "Campus Ambassador Log In",
+    tagline: "Use your existing Student account credentials to access the Campus Ambassador portal.",
+    emailLabel: "Email Address",
+    emailPlaceholder: "name@xyphx.com",
+    dashboardRoute: "/ambassador/launchpad",
   },
   admin: {
     title: "Admin Log In",
-    tagline: "Manage and monitor platform\noutcomes with showmyskills",
-    emailLabel: "Admin Email Address",
-    emailPlaceholder: "admin@showmyskills.com",
-    illustration: "/SignIn/AdminLogin.png",
+    tagline: "Use your existing Student account credentials to access the Admin portal.",
+    emailLabel: "Email Address",
+    emailPlaceholder: "admin@xyphx.com",
     dashboardRoute: "/admin/dashboard",
   },
 };
+
+function maybeQueueStudentVerificationReminder(userData) {
+  if (!userData || getUserRole(userData) !== "student") return;
+  const verificationStatus = userData.studentVerificationStatus;
+  const isApprovedStudent =
+    verificationStatus === "approved" ||
+    (!verificationStatus && Boolean(userData.collegeIdVerified));
+  if (!isApprovedStudent) {
+    markLoginVerificationReminderPending(
+      typeof sessionStorage !== "undefined" ? sessionStorage : null
+    );
+  }
+}
 
 function LoginFormContent() {
   const router = useRouter();
@@ -47,13 +59,30 @@ function LoginFormContent() {
   const initialRole = searchParams.get("role") || "student";
   
   const [activeRole, setActiveRole] = useState(
-    roleConfigs[initialRole] ? initialRole : "student"
+    Object.hasOwn(roleConfigs, initialRole) ? initialRole : "student"
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [isHydrated, setIsHydrated] = useState(false);
+  const submittingRef = useRef(false);
+  const emailInputRef = useRef(null);
+  const passwordInputRef = useRef(null);
+
+  useEffect(() => {
+    setIsHydrated(true);
+    // Preserve values typed or autofilled while SSR HTML was hydrating
+    const preHydrationEmail = emailInputRef.current?.value;
+    const preHydrationPassword = passwordInputRef.current?.value;
+    if (preHydrationEmail) {
+      setEmail((prev) => prev || preHydrationEmail);
+    }
+    if (preHydrationPassword) {
+      setPassword((prev) => prev || preHydrationPassword);
+    }
+  }, []);
 
   const config = roleConfigs[activeRole];
 
@@ -64,94 +93,81 @@ function LoginFormContent() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (submittingRef.current || loading) return;
+    submittingRef.current = true;
+
     setError("");
     setLoading(true);
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = (email || emailInputRef.current?.value || "").trim().toLowerCase();
+    const submittedPassword = password || passwordInputRef.current?.value || "";
 
     try {
-      await authService.login(normalizedEmail, password, activeRole);
-      setLoading(false);
-      router.push(config.dashboardRoute);
+      const res = await authService.login(normalizedEmail, submittedPassword, activeRole);
+      maybeQueueStudentVerificationReminder(res?.data);
+      const targetRoute = getUserDashboardPath(res?.data) || config.dashboardRoute;
+      const apply = searchParams.get("apply");
+      router.push(activeRole === "student" && ["admin","ambassador"].includes(apply) ? "/signup?role=" + apply : targetRoute);
     } catch (err) {
       // Keep browser/network details out of the user-facing form. They are
       // still useful to developers while diagnosing a failed request.
       console.error("Login request failed:", err);
 
       const status = err?.status || err?.data?.statusCode;
-      const rawMsg = String(err?.message || err?.data?.message || "").toLowerCase();
+      const rawMsg = err?.data?.message || err?.message || "";
+      const lowerMsg = String(rawMsg).toLowerCase();
 
       if (
+        status === 403 ||
+        err?.data?.code === "ROLE_MISMATCH" ||
+        lowerMsg.includes("not registered as") ||
+        lowerMsg.includes("account type")
+      ) {
+        setError(rawMsg || "This account is not registered for this account type. Choose the correct account type.");
+      } else if (
         status === 401 ||
         status === 400 ||
-        rawMsg.includes("invalid") ||
-        rawMsg.includes("incorrect") ||
-        rawMsg.includes("password") ||
-        rawMsg.includes("credential")
+        lowerMsg.includes("invalid") ||
+        lowerMsg.includes("incorrect") ||
+        lowerMsg.includes("password") ||
+        lowerMsg.includes("credential")
       ) {
         setError("Email or password is incorrect.");
       } else if (
         status === 429 ||
-        rawMsg.includes("too many") ||
-        rawMsg.includes("rate limit")
+        lowerMsg.includes("too many") ||
+        lowerMsg.includes("rate limit")
       ) {
         setError("Too many login attempts. Please try again in a moment.");
       } else {
         // Friendly message for server, connection, database, or socket problems
         setError("We couldn’t sign you in right now. Please try again in a moment.");
       }
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
+
   return (
     <div className="w-full max-w-[1240px] bg-[#4B9C93] relative flex flex-col lg:flex-row items-center justify-between gap-8 lg:gap-12">
-      {/* ──── Left Side: Branding & Role Illustration ──── */}
-      <div className="w-full lg:w-[440px] flex flex-col justify-between self-stretch z-10 py-2">
-        <div>
-          {/* Logo & Platform Name */}
-          <Link href="/" className="inline-flex items-center gap-3.5 group mb-6">
-            <img
-              src="/logo.png"
-              alt="ShowMySkills Logo"
-              className="w-12 sm:w-[60px] h-auto object-contain"
-            />
-            <span className="text-white font-bold text-2xl sm:text-3xl tracking-tight">
-              ShowMySkills
-            </span>
-          </Link>
-
-          {/* Dynamic Headings */}
-          <div className="mb-4">
-            <h1 className="text-white font-bold text-2xl sm:text-3xl lg:text-[28px] leading-tight mb-2">
-              {config.title}
-            </h1>
-            <p className="text-white/95 font-medium text-sm sm:text-base lg:text-[17px] leading-relaxed whitespace-pre-line">
-              {config.tagline}
-            </p>
-          </div>
-        </div>
-
-        {/* Illustration with Subtle Shadow Ellipse */}
-        <div className="relative w-full max-w-[420px] mx-auto mt-auto pt-2 flex flex-col items-center">
-          <img
-            src={config.illustration}
-            alt={`${activeRole} illustration`}
-            className="w-full max-h-[300px] object-contain drop-shadow-md relative z-10"
-          />
-          {/* Bottom Ellipse Shadow */}
-          <div className="w-[85%] h-3 bg-black/15 rounded-full blur-[6px] mt-[-8px] z-0" />
-        </div>
+      {/* ──── Left Side: Illustration Only (hidden on mobile, larger on laptop/desktop) ──── */}
+      <div className="hidden lg:flex lg:w-[480px] xl:w-[540px] items-center justify-center z-10 py-1">
+        <img
+          src="/auth-illustration.png"
+          alt="ShowMySkills portfolio and career growth illustration"
+          className="w-full max-w-[480px] xl:max-w-[540px] h-auto max-h-[520px] xl:max-h-[560px] object-contain"
+        />
       </div>
 
       {/* ──── Right Side: Floating White Form Card ──── */}
-      <div className="w-full lg:w-[620px] rounded-[28px] sm:rounded-[36px] bg-white shadow-[16px_20px_50px_rgba(0,0,0,0.18)] p-6 sm:p-8 lg:p-10 relative flex flex-col justify-between z-20">
+      <div className="w-full lg:w-[620px] min-h-[540px] lg:min-h-[560px] rounded-[28px] sm:rounded-[36px] bg-white shadow-[16px_20px_50px_rgba(0,0,0,0.18)] p-6 sm:p-7 lg:px-9 lg:py-7 relative flex flex-col z-20">
         {/* Top Header Row with Back Button & Role Switcher */}
         <div className="flex items-center justify-between gap-4 mb-3">
 
 
           {/* Role Switcher Pill Tabs */}
-          <div className="flex items-center bg-gray-100/80 p-1 rounded-full text-xs font-semibold">
+          <div className="flex flex-wrap items-center gap-1 bg-gray-100/80 p-1 rounded-2xl sm:rounded-full text-xs font-semibold">
             <button
               type="button"
               onClick={() => handleRoleChange("student")}
@@ -173,6 +189,17 @@ function LoginFormContent() {
               }`}
             >
               Company
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRoleChange("ambassador")}
+              className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+                activeRole === "ambassador"
+                  ? "bg-[#4B9C93] text-white shadow-xs font-bold"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              Ambassador
             </button>
             <button
               type="button"
@@ -213,7 +240,9 @@ function LoginFormContent() {
                 <path d="M14.6672 4.66704L8.67268 8.48465C8.46926 8.60278 8.23821 8.66501 8.00296 8.66501C7.76772 8.66501 7.53666 8.60278 7.33324 8.48465L1.33276 4.66704M14.6672 4.66704V4.00044C14.6672 3.26413 14.0702 2.66724 13.3337 2.66724H2.6662C1.92977 2.66724 1.33276 3.26413 1.33276 4.00044V4.66704M14.6672 4.66704V11.9996C14.6672 12.7359 14.0702 13.3328 13.3337 13.3328H2.6662C1.92977 13.3328 1.33276 12.7359 1.33276 11.9996V4.66704" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
               </svg>
               <input
+                ref={emailInputRef}
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -233,7 +262,9 @@ function LoginFormContent() {
                 <path d="M4.66667 7.33324V4.66636C4.66667 3.78224 5.01786 2.93432 5.64298 2.30915C6.2681 1.68398 7.11595 1.33276 8 1.33276C8.88406 1.33276 9.7319 1.68398 10.357 2.30915C10.9821 2.93432 11.3333 3.78224 11.3333 4.66636V7.33324M4.66667 7.33324H3.33333C2.59695 7.33324 2 7.93025 2 8.66668V13.3337C2 14.0702 2.59695 14.6672 3.33333 14.6672H12.6667C13.403 14.6672 14 14.0702 14 13.3337V8.66668C14 7.93025 13.403 7.33324 12.6667 7.33324H11.3333M4.66667 7.33324H11.3333" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
               </svg>
               <input
+                ref={passwordInputRef}
                 type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -270,8 +301,8 @@ function LoginFormContent() {
           {/* Submit Log In Button */}
           <div className="pt-2">
             <button
-              type="submit"
-              disabled={loading}
+              type={isHydrated ? "submit" : "button"}
+              disabled={loading || !isHydrated}
               id="login-submit-btn"
               className="w-full h-[46px] rounded-xl bg-[#009689] hover:bg-[#007e73] active:scale-[0.99] text-white font-bold text-base shadow-sm transition-all cursor-pointer flex items-center justify-center disabled:opacity-70"
             >
@@ -280,49 +311,61 @@ function LoginFormContent() {
           </div>
         </form>
 
-        {/* Google SSO Button — Enabled for Student and Company, removed for Admin */}
-        {activeRole !== "admin" && (
-          <>
-            {/* Divider */}
-            <div className="relative my-4">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-[#D1D5DC]" />
-              </div>
-              <div className="relative flex justify-center text-xs">
-                <span className="bg-white px-3 text-[#6A7282] font-normal">
-                  Or continue with
-                </span>
-              </div>
+        {/* Google SSO across all portals */}
+        <div className="min-h-[96px] flex flex-col justify-center">
+          <div className="relative my-4">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#D1D5DC]" />
             </div>
-
-            {/* Google SSO Button */}
-            <button
-              type="button"
-              onClick={() => router.push(config.dashboardRoute)}
-              className="w-full h-[48px] rounded-xl border border-[#D1D5DC] bg-white hover:bg-gray-50 flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs"
-            >
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M9.99993 3.95833C11.4749 3.95833 12.6499 4.47083 13.4541 4.9L16.0291 2.325C14.5333 0.8875 12.4208 0 9.99993 0C6.09993 0 2.6666 2.35 1.0166 5.77917L4.18743 8.24583C5.0541 5.47083 7.3166 3.95833 9.99993 3.95833Z" fill="#4285F4" />
-                <path d="M19.2083 10.2084C19.2083 9.52508 19.1458 8.86675 19.025 8.22925H10V11.9792H15.1833C14.9583 13.1334 14.275 14.1126 13.2458 14.7709L16.2583 17.1126C18.325 15.4709 19.2083 13.0542 19.2083 10.2084Z" fill="#34A853" />
-                <path d="M4.1875 11.9958C3.71667 10.5917 3.71667 8.99168 4.1875 7.58752L1.01667 5.12085C0.358333 7.02918 0 8.57085 0 10.2083C0 11.8458 0.358333 13.3875 1.01667 14.8792L4.1875 12.4125V11.9958Z" fill="#FBBC05" />
-                <path d="M9.99993 19.9999C12.6999 19.9999 14.9708 19.1124 16.6374 17.5499L13.6249 15.2082C12.7874 15.7707 11.7124 16.1041 9.99993 16.1041C7.3166 16.1041 5.0541 14.5916 4.18743 12.6499L1.0166 15.1166C2.6666 17.6499 6.09993 19.9999 9.99993 19.9999Z" fill="#EA4335" />
-              </svg>
-              <span className="text-sm font-medium text-[#005F5A]">
-                Sign in with Google
+            <div className="relative flex justify-center text-xs">
+              <span className="bg-white px-3 text-[#6A7282] font-normal">
+                Or continue with
               </span>
-            </button>
-          </>
-        )}
+            </div>
+          </div>
 
-        {/* Bottom Toggle Link to Signup */}
-        <div className="text-center pt-4">
-          <Link
-            href={`/signup?role=${activeRole}`}
-            className="text-sm text-[#009689] hover:underline"
-          >
-            <span className="font-medium text-[#009689]">Don’t have an account? </span>
-            <span className="font-bold text-[#009689]">Sign Up</span>
-          </Link>
+          <GoogleContinue
+            key={activeRole}
+            role={activeRole}
+            disabled={loading}
+            onAuthenticated={(user) => router.push(getUserDashboardPath(user))}
+          />
+
+          {["ambassador", "admin"].includes(activeRole) && (
+            <div className="mt-3 rounded-xl border border-[#CDE5E1] bg-[#F4F9F8] px-4 py-2.5 text-center">
+              <p className="text-xs font-semibold text-[#1F2937]">
+                Don’t have {activeRole === "admin" ? "Admin" : "Campus Ambassador"} access yet?
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#4A5565] leading-relaxed">
+                Log in as a Student first and apply from{" "}
+                <span className="font-semibold text-[#009689]">Profile → My Roles</span>.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Toggle Link to Signup / Role Application */}
+        <div className="text-center mt-auto pt-4 space-y-1">
+          {["student", "company"].includes(activeRole) ? (
+            <>
+              <p className="text-xs text-[#6A7282]">
+                New to ShowMySkills? Create your {activeRole === "company" ? "Company" : "Student"} account in seconds.
+              </p>
+              <Link
+                href={`/signup?role=${activeRole}`}
+                className="inline-block text-sm text-[#009689] hover:underline"
+              >
+                Don’t have an account? <span className="font-bold">Sign Up</span>
+              </Link>
+            </>
+          ) : (
+            <Link
+              href="/student/roles"
+              className="inline-block text-sm font-semibold text-[#009689] hover:underline"
+            >
+              {activeRole === "admin" ? "Apply for Admin Access" : "Apply for Campus Ambassador Access"}
+            </Link>
+          )}
         </div>
       </div>
     </div>

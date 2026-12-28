@@ -72,8 +72,8 @@ export default function Footer() {
       </div>
 
       <div className="max-w-7xl mx-auto pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
-        <div className="flex items-center gap-4">
-          <span>© {new Date().getFullYear()} ShowMySkills System. Open-source under MIT License.</span>
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-2 text-center sm:text-left">
+          <span>© {new Date().getFullYear()} ShowMySkills System. Open-source under Apache License 2.0.</span>
           <Link href="/terms" className="hover:underline text-slate-400">Terms</Link>
           <Link href="/privacy" className="hover:underline text-slate-400">Privacy</Link>
         </div>

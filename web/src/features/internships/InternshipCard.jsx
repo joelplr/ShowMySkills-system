@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef, useState, useEffect } from "react";
 import { motion, useMotionValue, useTransform } from "framer-motion";
+import { useRouter } from "next/navigation";
 import {
   MapPin,
   Wallet,
@@ -13,6 +15,16 @@ import {
   Bookmark,
 } from "lucide-react";
 import { getSwipeDirection } from "@/features/internships/feedUtils.mjs";
+import {
+  formatApplicationEndDate,
+  formatStipend,
+  formatWorkMode,
+  formatLocation,
+  getCompanyProfileUrl,
+  normalizeOptionalText,
+  resolveKnownCompanyLogo,
+  shouldAutoScrollSkills,
+} from "@/lib/internshipDeck";
 
 /**
  * InternshipCard — Interactive, swipeable internship card.
@@ -29,6 +41,7 @@ export default function InternshipCard({
   isTopCard = false,
   indexOffset = 0,
   onSwipe,
+  onOpenDetails,
   swipeDirection = null,
 }) {
   const {
@@ -46,7 +59,125 @@ export default function InternshipCard({
     jobType,
     postedTime,
     description,
+    applicationDeadline,
   } = internship;
+
+  const cleanDescription = normalizeOptionalText(description);
+  const endDateText = formatApplicationEndDate(applicationDeadline);
+  const skillsList = Array.isArray(skills) ? skills : [];
+  const skillsRef = useRef(null);
+  const firstSetRef = useRef(null);
+  const animIdRef = useRef(null);
+  const isHoveringRef = useRef(false);
+  const [hasOverflow, setHasOverflow] = useState(false);
+  const [showRightFade, setShowRightFade] = useState(false);
+  const [showLeftFade, setShowLeftFade] = useState(false);
+
+  const getFirstSetWidth = () => {
+    if (!firstSetRef.current) return 0;
+    const parent = skillsRef.current;
+    let gap = 6;
+    if (parent && typeof window !== "undefined") {
+      const computedGap = parseFloat(
+        window.getComputedStyle(parent).columnGap ||
+        window.getComputedStyle(parent).gap
+      );
+      if (!isNaN(computedGap)) gap = computedGap;
+    }
+    return firstSetRef.current.offsetWidth + gap;
+  };
+
+  const checkScroll = () => {
+    const el = skillsRef.current;
+    const firstSet = firstSetRef.current;
+    if (!el) return;
+    const contentWidth = firstSet ? firstSet.offsetWidth : el.scrollWidth;
+    const overflow = contentWidth > el.clientWidth + 1;
+    setHasOverflow(overflow);
+    setShowLeftFade(el.scrollLeft > 4);
+    setShowRightFade(overflow);
+  };
+
+  const stopAutoScroll = (resetToStart = true) => {
+    if (animIdRef.current) {
+      cancelAnimationFrame(animIdRef.current);
+      animIdRef.current = null;
+    }
+    isHoveringRef.current = false;
+    if (resetToStart && skillsRef.current) {
+      skillsRef.current.scrollTo({ left: 0, behavior: "smooth" });
+    }
+  };
+
+  const startAutoScroll = () => {
+    const el = skillsRef.current;
+    if (!el) return;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const setWidth = getFirstSetWidth();
+    if (!shouldAutoScrollSkills(setWidth, el.clientWidth, prefersReducedMotion)) {
+      return;
+    }
+
+    if (isHoveringRef.current) return;
+    isHoveringRef.current = true;
+
+    let lastTime = null;
+    const speed = 35; // pixels per second steady movement
+
+    const step = (timestamp) => {
+      if (!isHoveringRef.current || !skillsRef.current) return;
+
+      if (!lastTime) lastTime = timestamp;
+      const dt = (timestamp - lastTime) / 1000;
+      lastTime = timestamp;
+
+      const currentSetWidth = getFirstSetWidth();
+      if (currentSetWidth <= 0) {
+        animIdRef.current = requestAnimationFrame(step);
+        return;
+      }
+
+      let nextScroll = skillsRef.current.scrollLeft + speed * dt;
+
+      // When reaching or passing the end of the first set, wrap seamlessly with no pause or snap
+      if (nextScroll >= currentSetWidth) {
+        nextScroll -= currentSetWidth;
+      }
+
+      skillsRef.current.scrollLeft = nextScroll;
+      animIdRef.current = requestAnimationFrame(step);
+    };
+
+    animIdRef.current = requestAnimationFrame(step);
+  };
+
+  useEffect(() => {
+    checkScroll();
+    const timer = setTimeout(checkScroll, 60);
+    const handleResize = () => checkScroll();
+    window.addEventListener("resize", handleResize);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", handleResize);
+      if (animIdRef.current) {
+        cancelAnimationFrame(animIdRef.current);
+        animIdRef.current = null;
+      }
+    };
+  }, [skills]);
+
+  const handleSkillsWheel = (e) => {
+    if (!skillsRef.current) return;
+    if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
+      stopAutoScroll(false);
+      skillsRef.current.scrollLeft += e.deltaY;
+    }
+  };
 
   // Horizontal drag and rotation
   const x = useMotionValue(0);
@@ -136,12 +267,27 @@ export default function InternshipCard({
     },
   };
 
-  const workMode =
-    mode === "remote"
-      ? "Remote"
-      : mode === "hybrid"
-        ? "Hybrid"
-        : "On-site";
+  const workMode = formatWorkMode(mode);
+  const displayLocation = formatLocation(location, mode);
+  const companyProfileUrl =
+    internship.companyProfileUrl ||
+    getCompanyProfileUrl(companyName, internship.companyUsername);
+  const resolvedCompanyLogo = resolveKnownCompanyLogo(
+    internship.companyLogo,
+    companyName,
+    internship.companyUsername
+  );
+  const isDarkLogo = /\/XyphXlogo\.png(\?.*)?$/i.test(resolvedCompanyLogo);
+  const router = useRouter();
+
+  const handleOpenDetails = () => {
+    if (!isTopCard || !internship?.id) return;
+    if (typeof onOpenDetails === "function") {
+      onOpenDetails(internship);
+      return;
+    }
+    router.push(`/internships/details?id=${encodeURIComponent(internship.id)}`);
+  };
 
   return (
     <motion.div
@@ -164,10 +310,21 @@ export default function InternshipCard({
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.7}
       onDragEnd={handleDragEnd}
+      onTap={isTopCard ? handleOpenDetails : undefined}
+      role={isTopCard ? "button" : undefined}
+      tabIndex={isTopCard ? 0 : -1}
+      aria-label={isTopCard ? `View details for ${roleTitle} at ${companyName}` : undefined}
+      title={isTopCard ? "Click to view internship details" : undefined}
+      onKeyDown={(e) => {
+        if (isTopCard && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          handleOpenDetails();
+        }
+      }}
       whileTap={isTopCard ? { cursor: "grabbing" } : {}}
-      className={`absolute top-0 left-0 w-full h-full bg-white rounded-2xl shadow-xl shadow-black/8 border border-gray-100 overflow-hidden select-none flex flex-col justify-between ${
+      className={`absolute top-0 left-0 w-full h-full bg-white rounded-2xl shadow-xl shadow-black/8 border border-gray-100 overflow-hidden select-none flex flex-col justify-between group transition-colors ${
         isTopCard
-          ? "cursor-grab active:cursor-grabbing"
+          ? "cursor-pointer hover:border-[#4B9C93]/40 focus:outline-none focus:ring-2 focus:ring-[#4B9C93]/30"
           : "pointer-events-none"
       }`}
     >
@@ -202,12 +359,18 @@ export default function InternshipCard({
               alt={roleTitle || companyName}
               className="w-full h-full object-cover"
             />
-          ) : internship.companyLogo ? (
-            <img
-              src={internship.companyLogo}
-              alt={companyName}
-              className="max-h-full max-w-full object-contain p-3"
-            />
+          ) : resolvedCompanyLogo ? (
+            <div
+              className={`max-h-full max-w-full rounded-xl flex items-center justify-center ${
+                isDarkLogo ? "bg-black p-4" : "p-3"
+              }`}
+            >
+              <img
+                src={resolvedCompanyLogo}
+                alt={companyName}
+                className="max-h-24 max-w-full object-contain"
+              />
+            </div>
           ) : (
             <>
               <span className="text-2xl sm:text-3xl font-extrabold text-[#4B9C93] tracking-wider">
@@ -250,25 +413,35 @@ export default function InternshipCard({
       <div className="px-5 sm:px-6 pb-4 shrink-0 flex flex-col">
         <div>
           {/* Role and company */}
-          <h2 className="text-base sm:text-lg font-bold text-gray-900 leading-snug truncate">
+          <h2 className="text-base sm:text-lg font-bold text-gray-900 leading-snug truncate group-hover:text-[#4B9C93] transition-colors">
             {roleTitle}
           </h2>
 
-          <p className="text-xs sm:text-sm text-gray-500 mt-0.5 mb-2 truncate">
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              router.push(companyProfileUrl);
+            }}
+            className="text-xs sm:text-sm text-gray-500 hover:text-[#4B9C93] hover:underline mt-0.5 mb-2 truncate text-left w-fit cursor-pointer transition-colors"
+          >
             {companyName}
-          </p>
+          </button>
 
           {/* Metadata row */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-600 mb-2">
             <span className="inline-flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-              <span className="truncate">{location || "Remote"}</span>
-            </span>
-
-            <span className="inline-flex items-center gap-1.5">
               <Monitor className="w-3.5 h-3.5 text-gray-400 shrink-0" />
               <span>{workMode}</span>
             </span>
+
+            {displayLocation && (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                <span className="truncate">{displayLocation}</span>
+              </span>
+            )}
 
             <span className="inline-flex items-center gap-1.5">
               <Wallet className="w-3.5 h-3.5 text-gray-400 shrink-0" />
@@ -279,30 +452,108 @@ export default function InternshipCard({
               <CalendarDays className="w-3.5 h-3.5 text-gray-400 shrink-0" />
               <span>{duration || "N/A"}</span>
             </span>
-          </div>
 
-          {/* Description */}
-          <p className="text-xs sm:text-[13px] text-gray-500 leading-relaxed mb-2.5 line-clamp-2">
-            <span className="text-gray-400 mr-1">📋</span>
-            {description || "No description available."}
-          </p>
-
-          {/* Skills tags */}
-          <div className="flex flex-wrap gap-1.5 mb-2.5">
-            {skills.slice(0, 6).map((skill) => (
-              <span
-                key={skill}
-                className="text-[11px] font-semibold text-[#4B9C93] bg-[#E6F7F3] px-2.5 py-0.5 rounded-full"
-              >
-                {skill}
-              </span>
-            ))}
-            {skills.length > 6 && (
-              <span className="text-[11px] text-gray-400 self-center">
-                +{skills.length - 6}
+            {endDateText && (
+              <span className="inline-flex items-center gap-1.5 text-gray-600">
+                <CalendarDays className="w-3.5 h-3.5 text-[#4B9C93] shrink-0" />
+                <span>Ends {endDateText}</span>
               </span>
             )}
           </div>
+
+          {/* Description (omitted when empty/absent/invalid) */}
+          {Boolean(cleanDescription) && (
+            <p className="text-xs sm:text-[13px] text-gray-500 leading-relaxed mb-2.5 line-clamp-2">
+              <span className="text-gray-400 mr-1">📋</span>
+              {cleanDescription}
+            </p>
+          )}
+
+          {/* Skills tags - single horizontal scrolling row */}
+          {skillsList.length > 0 && (
+            <div
+              className="relative mb-3"
+              onPointerEnter={startAutoScroll}
+              onPointerLeave={() => stopAutoScroll(true)}
+            >
+              <div
+                ref={skillsRef}
+                onScroll={checkScroll}
+                onWheel={handleSkillsWheel}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  if (isTopCard) handleOpenDetails();
+                }}
+                onTouchStart={(e) => {
+                  stopAutoScroll(false);
+                  e.stopPropagation();
+                }}
+                onTouchMove={(e) => e.stopPropagation()}
+                tabIndex={0}
+                role="region"
+                aria-label="Required skills"
+                style={{ touchAction: "pan-x" }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    stopAutoScroll(false);
+                    skillsRef.current?.scrollBy({ left: -40, behavior: "smooth" });
+                  } else if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    stopAutoScroll(false);
+                    skillsRef.current?.scrollBy({ left: 40, behavior: "smooth" });
+                  } else if (e.key === "Enter") {
+                    if (isTopCard) {
+                      e.preventDefault();
+                      handleOpenDetails();
+                    }
+                  }
+                }}
+                className="flex items-center gap-1.5 flex-nowrap overflow-x-auto py-0.5 focus:outline-none focus:ring-1 focus:ring-[#4B9C93]/30 rounded-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {/* Original set of skills (accessible to screen readers and keyboard users) */}
+                <div ref={firstSetRef} className="flex items-center gap-1.5 shrink-0">
+                  {skillsList.map((skill, idx) => (
+                    <span
+                      key={`skill-${skill}-${idx}`}
+                      className="text-[11px] font-semibold text-[#4B9C93] bg-[#E6F7F3] px-2.5 py-0.5 rounded-full shrink-0 whitespace-nowrap"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Duplicated sequence for seamless continuous looping without visual jump (hidden from assistive technologies) */}
+                {hasOverflow && (
+                  <div aria-hidden="true" className="flex items-center gap-1.5 shrink-0">
+                    {skillsList.map((skill, idx) => (
+                      <span
+                        key={`dup-${skill}-${idx}`}
+                        tabIndex={-1}
+                        className="text-[11px] font-semibold text-[#4B9C93] bg-[#E6F7F3] px-2.5 py-0.5 rounded-full shrink-0 whitespace-nowrap"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Gradient indicators when skills overflow */}
+              {showRightFade && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-white via-white/80 to-transparent rounded-r-md"
+                />
+              )}
+              {showLeftFade && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-white via-white/80 to-transparent rounded-l-md"
+                />
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer */}

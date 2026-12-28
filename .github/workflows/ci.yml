@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main, production]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  api-tests:
+    name: API & Unit Tests
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start isolated MongoDB replica set for authorization tests
+        run: |
+          docker run -d --name sms-rbac -p 127.0.0.1:27018:27017 mongo:7.0 --replSet sms --bind_ip_all
+          for i in {1..30}; do
+            docker exec sms-rbac mongosh --quiet --eval 'db.adminCommand({ping:1})' && break
+            sleep 1
+          done
+          docker exec sms-rbac mongosh --quiet --eval 'rs.initiate({_id:"sms",members:[{_id:0,host:"localhost:27017"}]})'
+          docker exec sms-rbac mongosh --quiet --eval 'while (!db.hello().isWritablePrimary) sleep(500)'
+      - name: Run verified API, security, auth, and notification tests
+        run: >
+          node --test
+          tests/adminApplication.test.js
+          tests/adminDashboardCommunityTags.test.js
+          tests/adminDashboardOverviewAndQueues.test.js
+          tests/adminDashboardQueuesAndTickets.test.js
+          tests/adminUsersDirectory.test.js
+          tests/applications_features.test.js
+          tests/emailNotificationSystem.test.js
+          tests/productionSecurityAuditRegression.test.js
+          tests/roleMismatchLogin.test.js
+          tests/studentSignup.test.js
+          tests/security.test.js
+          tests/profileMenuAndSignOut.test.js
+          tests/roleSpecificSettings.test.js
+          api/tests/campusAmbassador.test.js
+          api/tests/twoFactor.test.js
+          api/tests/googleIdentity.test.js
+          api/tests/health.test.js
+          api/tests/userProfileSecurity.test.js
+          api/tests/profileEditing.test.js
+          api/tests/chatAuthorization.test.js
+          api/tests/applicationStatusNotification.test.js
+          api/tests/notificationLifecycle.test.js
+        env:
+          NODE_ENV: test
+          SMS_CI_REPLICA: "1"
+          MONGODB_URI: mongodb://127.0.0.1:27017/showmyskills_test
+
+  web-build:
+    name: Web Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run web:build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.showmyskills.xyphx.com/api
+
+  dependency-audit:
+    name: Dependency Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high

@@ -26,18 +26,31 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['application', 'message', 'verification', 'profile_view', 'system'],
+      enum: [
+        'application',
+        'message',
+        'verification',
+        'profile_view',
+        'system',
+        'support_reply',
+      ],
       default: 'system',
     },
     link: {
       type: String,
       default: '',
     },
+    editKey: String,
   },
   {
     timestamps: true,
   }
 );
+
+notificationSchema.index({ user: 1, editKey: 1 }, {
+  unique: true,
+  partialFilterExpression: { editKey: { $exists: true } },
+});
 
 export const Notification =
   mongoose.models.Notification || mongoose.model('Notification', notificationSchema);

@@ -1,57 +1,50 @@
 "use client";
 
-import { ShieldCheck, GitMerge, Megaphone, Code2, Crown } from "lucide-react";
+import {
+  Award,
+  Code2,
+  Crown,
+  GraduationCap,
+  Megaphone,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
 
 /**
- * Valid student platform role tags:
- * - Admin
- * - Maintainer
- * - Promoter
- * - Contributor
- * - Ambassador
- *
- * Each student has strictly ONE of these tags, assigned by Admin.
+ * Supported student community tags:
+ * - Student: Default student status (hidden in UI).
+ * - Contributor, Promoter, Ambassador, Maintainer, Admin: Visible community badges.
  */
 export const STUDENT_ROLE_TAGS = {
-  Admin: {
-    label: "Admin",
-    icon: ShieldCheck,
-    bg: "bg-purple-50",
-    text: "text-purple-700",
-    border: "border-purple-200",
-    dot: "bg-purple-600",
-    ring: "ring-purple-500/20",
-    desc: "Platform administration & governance",
-  },
-  Maintainer: {
-    label: "Maintainer",
-    icon: GitMerge,
-    bg: "bg-[#E6F7F3]",
-    text: "text-[#0D9488]",
-    border: "border-[#0D9488]/30",
-    dot: "bg-[#0D9488]",
-    ring: "ring-[#0D9488]/20",
-    desc: "Core codebase & architecture maintainer",
-  },
-  Promoter: {
-    label: "Promoter",
-    icon: Megaphone,
-    bg: "bg-emerald-50",
-    text: "text-emerald-700",
-    border: "border-emerald-200",
-    dot: "bg-emerald-600",
-    ring: "ring-emerald-500/20",
-    desc: "Active verified community promoter",
+  Student: {
+    label: "Student",
+    icon: GraduationCap,
+    bg: "bg-slate-100",
+    text: "text-slate-700",
+    border: "border-slate-200",
+    dot: "bg-slate-500",
+    ring: "ring-slate-500/20",
+    desc: "Standard verified student member",
   },
   Contributor: {
     label: "Contributor",
     icon: Code2,
+    bg: "bg-teal-50",
+    text: "text-teal-800",
+    border: "border-teal-200",
+    dot: "bg-teal-500",
+    ring: "ring-teal-500/20",
+    desc: "Active open-source & platform contributor",
+  },
+  Promoter: {
+    label: "Promoter",
+    icon: Megaphone,
     bg: "bg-sky-50",
-    text: "text-sky-700",
+    text: "text-sky-800",
     border: "border-sky-200",
-    dot: "bg-sky-600",
+    dot: "bg-sky-500",
     ring: "ring-sky-500/20",
-    desc: "Active open-source & project contributor",
+    desc: "Community growth & event promoter",
   },
   Ambassador: {
     label: "Ambassador",
@@ -63,7 +56,44 @@ export const STUDENT_ROLE_TAGS = {
     ring: "ring-amber-500/20",
     desc: "Campus community & outreach lead",
   },
+  Maintainer: {
+    label: "Maintainer",
+    icon: Wrench,
+    bg: "bg-indigo-50",
+    text: "text-indigo-800",
+    border: "border-indigo-200",
+    dot: "bg-indigo-500",
+    ring: "ring-indigo-500/20",
+    desc: "Project & community maintainer",
+  },
+  Admin: {
+    label: "Admin",
+    icon: ShieldCheck,
+    bg: "bg-purple-50",
+    text: "text-purple-800",
+    border: "border-purple-200",
+    dot: "bg-purple-500",
+    ring: "ring-purple-500/20",
+    desc: "Community administrator",
+  },
 };
+
+const CANONICAL_TAG_MAP = {
+  student: "Student",
+  contributor: "Contributor",
+  promoter: "Promoter",
+  ambassador: "Ambassador",
+  maintainer: "Maintainer",
+  admin: "Admin",
+};
+
+/**
+ * Normalizes stored or legacy community tags to the canonical set.
+ */
+export function resolveStudentRoleTag(tag) {
+  const normalized = String(tag || "").trim().toLowerCase();
+  return CANONICAL_TAG_MAP[normalized] || "Student";
+}
 
 export default function StudentRoleTag({
   tag,
@@ -73,17 +103,10 @@ export default function StudentRoleTag({
 }) {
   if (!tag) return null;
 
-  const resolvedTag = tag === "Intern" ? "Promoter" : tag;
-  const config = STUDENT_ROLE_TAGS[resolvedTag] || {
-    label: tag,
-    icon: Code2,
-    bg: "bg-slate-100",
-    text: "text-slate-700",
-    border: "border-slate-200",
-    dot: "bg-slate-500",
-    ring: "ring-slate-500/20",
-    desc: "Student",
-  };
+  const resolved = resolveStudentRoleTag(tag);
+  if (resolved === "Student") return null;
+
+  const config = STUDENT_ROLE_TAGS[resolved];
 
   const Icon = config.icon;
 
@@ -103,8 +126,8 @@ export default function StudentRoleTag({
 
   return (
     <span
-      title={`System Tag: ${config.label} — ${config.desc}`}
-      className={`inline-flex items-center font-bold uppercase tracking-wider rounded-full border shadow-2xs transition-all ${
+      title={`Community Honor: ${config.label} — ${config.desc}`}
+      className={`inline-flex items-center font-bold tracking-tight rounded-full border shadow-2xs transition-all ${
         config.bg
       } ${config.text} ${config.border} ${sizeClasses[size] || sizeClasses.sm} ${className}`}
     >

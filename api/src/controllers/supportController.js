@@ -1,4 +1,6 @@
 import SupportTicket from '../models/SupportTicket.js';
+import User from '../models/User.js';
+import { emailService } from '../services/emailService.js';
 
 const defaultFaqs = [
   {
@@ -32,7 +34,16 @@ export const supportController = {
   // Submit support ticket or contact message
   submitTicket: async (req, res, next) => {
     try {
-      const { name, email, category, subject, message } = req.body;
+      let { name, email, category, subject, message } = req.body || {};
+
+      let userId = req.user?.id || null;
+      if (userId && (!name || !email)) {
+        const authUser = await User.findById(userId).select('name email companyProfile.companyName').lean();
+        if (authUser) {
+          if (!name) name = authUser.companyProfile?.companyName || authUser.name || '';
+          if (!email) email = authUser.email || '';
+        }
+      }
 
       if (!name || !email || !subject || !message) {
         return res.status(400).json({
@@ -41,19 +52,74 @@ export const supportController = {
         });
       }
 
+      // Associate with registered user account if authenticated or email matches
+      if (!userId && email) {
+        const existingUser = await User.findOne({ email: email.toLowerCase().trim() }).select('_id');
+        if (existingUser) {
+          userId = existingUser._id;
+        }
+      }
+
       const ticket = await SupportTicket.create({
-        name,
-        email,
+        name: name.trim(),
+        email: email.toLowerCase().trim(),
+        userId,
         category: category || 'General Inquiry',
-        subject,
-        message,
-        status: 'open',
+        subject: subject.trim(),
+        message: message.trim(),
+        status: 'new',
+        statusHistory: [
+          {
+            status: 'new',
+            changedBy: name.trim(),
+            changedById: userId,
+            changedAt: new Date(),
+            notes: 'Ticket submitted by user',
+          },
+        ],
       });
+
+      await emailService
+        .sendSupportInquiryEmail({
+          ticketId: ticket._id,
+          name: ticket.name,
+          email: ticket.email,
+          category: ticket.category,
+          subject: ticket.subject,
+          message: ticket.message,
+        })
+        .catch((err) => {
+          console.warn('[SupportController] Failed to send support inquiry email:', err?.message || err);
+        });
 
       res.status(201).json({
         success: true,
         message: 'Your inquiry has been received. Our team will contact you within 24 hours.',
         data: ticket,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // Get tickets submitted by the authenticated user
+  getMyTickets: async (req, res, next) => {
+    try {
+      const userId = req.user.id;
+      const userEmail = req.user.email ? req.user.email.toLowerCase().trim() : '';
+
+      const query = {
+        $or: [{ userId }],
+      };
+      if (userEmail) {
+        query.$or.push({ email: userEmail });
+      }
+
+      const tickets = await SupportTicket.find(query).sort({ createdAt: -1 });
+
+      res.json({
+        success: true,
+        data: tickets,
       });
     } catch (error) {
       next(error);
