@@ -79,7 +79,7 @@ function shuffleContributors(list) {
   return array;
 }
 
-function ContributorAvatar({ name, image }) {
+function ContributorPhoto({ name, image, isActive, onToggle, onClearActive }) {
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
@@ -88,19 +88,36 @@ function ContributorAvatar({ name, image }) {
 
   if (!image || hasError) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-[#E6F7F3] text-[#4B9C93]">
-        <User className="w-14 h-14 sm:w-16 sm:h-16 text-[#4B9C93]/60" strokeWidth={1.5} />
+      <div className="w-full aspect-square rounded-xl overflow-hidden mb-3.5 bg-[#E6F7F3] border border-[#4B9C93]/20 flex items-center justify-center relative shadow-inner">
+        <div className="w-full h-full flex items-center justify-center bg-[#E6F7F3] text-[#4B9C93]">
+          <User className="w-14 h-14 sm:w-16 sm:h-16 text-[#4B9C93]/60" strokeWidth={1.5} />
+        </div>
       </div>
     );
   }
 
   return (
-    <img
-      src={image}
-      alt={name}
-      onError={() => setHasError(true)}
-      className="w-full h-full object-cover object-top filter grayscale contrast-[1.02] transition-all duration-300 group-hover:grayscale-0 group-focus-within:grayscale-0 group-active:grayscale-0 active:grayscale-0 group-hover:contrast-100 group-hover:scale-105 group-focus-within:scale-105 motion-reduce:transition-none motion-reduce:transform-none"
-    />
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={isActive}
+      aria-label={isActive ? `Show ${name} photo in grayscale` : `Show ${name} photo in color`}
+      className="w-full aspect-square rounded-xl overflow-hidden mb-3.5 bg-[#E6F7F3] border border-[#4B9C93]/20 flex items-center justify-center relative shadow-inner cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9C93] focus-visible:ring-offset-2"
+    >
+      <img
+        src={image}
+        alt={name}
+        onError={() => {
+          setHasError(true);
+          if (isActive) onClearActive?.();
+        }}
+        className={`w-full h-full object-cover object-top filter transition-all duration-300 motion-reduce:transition-none motion-reduce:transform-none ${
+          isActive
+            ? "grayscale-0 contrast-100 scale-105"
+            : "grayscale contrast-[1.02] group-hover:grayscale-0 group-hover:contrast-100 group-hover:scale-105"
+        }`}
+      />
+    </button>
   );
 }
 
@@ -110,6 +127,7 @@ export default function AboutPage() {
   const internshipsPath = getUserInternshipsPath(user);
 
   const [contributors, setContributors] = useState(MAJOR_CONTRIBUTORS);
+  const [activeContributorId, setActiveContributorId] = useState(null);
 
   useEffect(() => {
     setContributors(shuffleContributors(MAJOR_CONTRIBUTORS));
@@ -741,13 +759,24 @@ export default function AboutPage() {
             {contributors.map((contributor) => (
               <div
                 key={contributor.id}
-                tabIndex={0}
-                className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-[#4B9C93]/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4B9C93] transition-all flex flex-col items-center text-center group cursor-pointer sm:cursor-default"
+                className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-[#4B9C93]/40 transition-all flex flex-col items-center text-center group"
               >
                 {/* Square/Rectangular Photo Area */}
-                <div className="w-full aspect-square rounded-xl overflow-hidden mb-3.5 bg-[#E6F7F3] border border-[#4B9C93]/20 flex items-center justify-center relative shadow-inner">
-                  <ContributorAvatar name={contributor.name} image={contributor.image} />
-                </div>
+                <ContributorPhoto
+                  name={contributor.name}
+                  image={contributor.image}
+                  isActive={activeContributorId === contributor.id}
+                  onToggle={() =>
+                    setActiveContributorId((prev) =>
+                      prev === contributor.id ? null : contributor.id
+                    )
+                  }
+                  onClearActive={() =>
+                    setActiveContributorId((prev) =>
+                      prev === contributor.id ? null : prev
+                    )
+                  }
+                />
 
                 {/* Contributor Name (directly below image) */}
                 <h3 className="text-base sm:text-lg font-bold text-[#101828] tracking-tight leading-snug">
