@@ -27,6 +27,7 @@ import {
   GRADUATION_YEARS,
 } from "@/config/academicOptions";
 import { authService, peopleService, verificationService } from "@/services/apiClient";
+import { calculateStudentProfileCompletion } from "@/features/profile/profileUtils.mjs";
 import {
   canStudentSubmitVerification,
   clearVerificationReturnPath,
@@ -179,6 +180,23 @@ export default function VerificationPage() {
     user?.graduationYearVerified || status === "approved"
   );
   const statusMeta = getVerificationStatusMeta(status);
+  const hasFullProfileFields = Boolean(
+    user &&
+      ("college" in user ||
+        "course" in user ||
+        "branch" in user ||
+        "headline" in user ||
+        "resumeUrl" in user)
+  );
+  const rawProfileCompletion = hasFullProfileFields
+    ? calculateStudentProfileCompletion(user)
+    : typeof user?.completionPercentage === "number"
+    ? user.completionPercentage
+    : calculateStudentProfileCompletion(user || {});
+  const studentProfileCompletion = Math.max(0, Math.min(100, Math.round(rawProfileCompletion)));
+  const isProfileComplete = user?.role !== "student" || studentProfileCompletion >= 100;
+  const hasProfilePicture =
+    user?.role !== "student" || Boolean(String(user?.profileIcon || user?.avatarUrl || "").trim());
   const selectionSummary = validateStudentIdSelection(selectedFiles);
   const submittedDetails = getSubmittedVerificationDetails(latestRequest);
   const adminMessage = getLatestAdminVerificationMessage(
@@ -541,7 +559,49 @@ export default function VerificationPage() {
                 </section>
 
                 {/* Submission / Resubmission Form */}
-                {canResubmit && (
+                {canResubmit && !isProfileComplete && (
+                  <section
+                    data-testid="verification-profile-incomplete-gate"
+                    className="bg-white rounded-2xl border border-amber-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      <h3 className="text-base font-bold text-gray-900">
+                        Complete Your Profile First ({studentProfileCompletion}% Complete)
+                      </h3>
+                      <p className="text-xs text-gray-600 mt-1">
+                        You can verify your student profile only after completing 100% of your profile ({100 - studentProfileCompletion}% remaining).
+                      </p>
+                    </div>
+                    <Link
+                      href="/settings"
+                      className="inline-flex items-center justify-center rounded-xl bg-[#0F4C45] hover:bg-[#135D54] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors"
+                    >
+                      Complete Profile →
+                    </Link>
+                  </section>
+                )}
+                {canResubmit && isProfileComplete && !hasProfilePicture && (
+                  <section
+                    data-testid="verification-profile-picture-gate"
+                    className="bg-white rounded-2xl border border-amber-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      <h3 className="text-base font-bold text-gray-900">
+                        Profile Picture Required for Verification
+                      </h3>
+                      <p className="text-xs text-gray-600 mt-1">
+                        Please add a profile picture in Settings before verifying your profile. You can keep 100% profile completion without one, but a profile picture is required for verification.
+                      </p>
+                    </div>
+                    <Link
+                      href="/settings"
+                      className="inline-flex items-center justify-center rounded-xl bg-[#0F4C45] hover:bg-[#135D54] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors"
+                    >
+                      Add Profile Picture →
+                    </Link>
+                  </section>
+                )}
+                {canResubmit && isProfileComplete && hasProfilePicture && (
                   <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
                     <h3 className="text-base font-bold text-gray-900">
                       {latestRequest ? "Resubmit Student ID Verification" : "Submit Student ID Card"}

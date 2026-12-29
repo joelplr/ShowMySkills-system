@@ -171,15 +171,26 @@ export default function StudentProfilePage() {
                     <div>
                       <p className="text-sm font-bold text-gray-900">Student Identity Verification (Optional)</p>
                       <p className="text-xs text-gray-500 mt-0.5">
-                        Upload your student ID card (optional) to earn the Verified blue tick on your profile and portfolio.
+                        {data.profileIcon
+                          ? "Upload your student ID card (optional) to earn the Verified blue tick on your profile and portfolio."
+                          : "Add a profile picture in Settings before verifying your profile to earn the Verified blue tick."}
                       </p>
                     </div>
-                    <Link
-                      href="/verification"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7F3] border border-[#4B9C93]/30 px-4 py-2 text-xs font-bold text-[#0D9488] hover:bg-[#d2f2ea] whitespace-nowrap transition-colors"
-                    >
-                      Verify profile
-                    </Link>
+                    {data.profileIcon ? (
+                      <Link
+                        href="/verification"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7F3] border border-[#4B9C93]/30 px-4 py-2 text-xs font-bold text-[#0D9488] hover:bg-[#d2f2ea] whitespace-nowrap transition-colors"
+                      >
+                        Verify profile
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/settings"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-4 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 whitespace-nowrap transition-colors"
+                      >
+                        Add Profile Picture →
+                      </Link>
+                    )}
                   </section>
                 )}
 

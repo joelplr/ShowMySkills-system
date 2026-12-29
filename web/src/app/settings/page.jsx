@@ -1027,16 +1027,16 @@ export default function SettingsPage() {
                         <h3 className="font-bold text-gray-900 text-base truncate">
                           {displayName}
                         </h3>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#E6F7F3] text-[#3D867E]">
-                          {effectiveRole === "admin" ? (
-                            <ShieldCheck className="w-3 h-3" />
-                          ) : effectiveRole === "company" ? (
-                            <Building2 className="w-3 h-3" />
-                          ) : (
-                            <GraduationCap className="w-3 h-3" />
-                          )}
-                          {roleConfig.profileBadgeLabel}
-                        </span>
+                        {effectiveRole !== "student" && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#E6F7F3] text-[#3D867E]">
+                            {effectiveRole === "admin" ? (
+                              <ShieldCheck className="w-3 h-3" />
+                            ) : (
+                              <Building2 className="w-3 h-3" />
+                            )}
+                            {roleConfig.profileBadgeLabel}
+                          </span>
+                        )}
                         {profile.profileIcon && (
                           <button
                             type="button"
@@ -1050,11 +1050,13 @@ export default function SettingsPage() {
                           </button>
                         )}
                       </div>
-                      <p className="text-xs text-gray-500 truncate mt-0.5">
-                        {effectiveRole === "student"
-                          ? profile.college || "ShowMySkills Member"
-                          : profile.email || roleConfig.profileBadgeLabel}
-                      </p>
+                      {(effectiveRole !== "student" || profile.college) && (
+                        <p className="text-xs text-gray-500 truncate mt-0.5">
+                          {effectiveRole === "student"
+                            ? profile.college
+                            : profile.email || roleConfig.profileBadgeLabel}
+                        </p>
+                      )}
                       <p className="text-[11px] text-gray-400 mt-0.5 flex flex-wrap items-center gap-1">
                         <span>JPEG, PNG, WebP or SVG under 5MB</span>
                         {effectiveRole === "student" && <CompletionTag />}
