@@ -136,11 +136,6 @@ export default function CompletionBanner({
               <p className="text-[11px] font-medium text-amber-700">
                 Complete for 100%: {missingFields.map((f) => formatMissingFieldWithWeight(f)).join(", ")}
               </p>
-              {missingFields.includes("Profile photo") && (
-                <p className="text-[11px] font-semibold text-[#0F5A51]">
-                  Please upload a clear human profile picture (+15%) to reach 100%.
-                </p>
-              )}
             </>
           )}
         </div>

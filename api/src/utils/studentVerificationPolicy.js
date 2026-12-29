@@ -94,7 +94,7 @@ export function buildVerificationReminderMessage(blockCode, status = 'not_submit
 }
 
 export const STUDENT_ELIGIBILITY_USER_SELECT =
-  'role name username headline email phone location profileIcon profilePhotoFaceVerified college course branch graduationYear graduationYearVerified experienceLevel bio skills primarySkills interests resumeUrl completionPercentage collegeIdVerified studentVerificationStatus pendingVerificationActionCount collegeIdDocument collegeIdDocumentFileId';
+  'role name username headline email phone location profileIcon college course branch graduationYear graduationYearVerified experienceLevel bio skills primarySkills interests resumeUrl completionPercentage collegeIdVerified studentVerificationStatus pendingVerificationActionCount collegeIdDocument collegeIdDocumentFileId';
 
 export function buildRestrictedFeatureMessage(eligibility, featureLabel) {
   if (eligibility?.graduationExpired) {

@@ -25,7 +25,12 @@ import {
   normalizeOptionalWebUrl,
   STUDENT_EXPERIENCE_LEVELS,
 } from '../web/src/features/settings/roleSettingsConfig.mjs';
-import { getMissingStudentProfileFields } from '../web/src/features/profile/profileUtils.mjs';
+import {
+  getMissingStudentProfileFields,
+  calculateStudentProfileCompletion,
+  STUDENT_PROFILE_FIELD_WEIGHTS,
+} from '../web/src/features/profile/profileUtils.mjs';
+import { calculateProfileCompletion } from '../api/src/utils/profileCompletion.js';
 import { sanitizeProfileUpdate } from '../api/src/utils/profileUpdateSanitizer.js';
 import { validateRoleSettingsPayload } from '../api/src/utils/roleSettingsPolicy.js';
 
@@ -968,10 +973,10 @@ test('Full HTTP Express Round-Trip: PUT /api/auth/me -> DB -> GET /api/auth/me p
   assert.equal(withoutListsJson.data.completionPercentage, 100);
   assert.deepEqual(getMissingStudentProfileFields(withoutListsJson.data), []);
 
-  // Missing resume prevents 100% completion
+  // Missing resume prevents 100% completion (Resume weight = 20%)
   storedUser.resumeUrl = '';
   const missingResumeReload = await userService.getCurrentUserById(storedUser._id);
-  assert.equal(missingResumeReload.completionPercentage, 85);
+  assert.equal(missingResumeReload.completionPercentage, 80);
   assert.deepEqual(getMissingStudentProfileFields(missingResumeReload), ['Resume']);
   storedUser.resumeUrl = '/uploads/resumes/student-resume.pdf';
 
@@ -1020,4 +1025,54 @@ test('Settings UI & mapper contracts: confirmed server state only, visible load 
   assert.doesNotMatch(settingsPageSource, /syncCachedUser\(savedUser \|\| payload\)/);
   assert.match(settingsPageSource, /setProfile\(\(current\) => \(\{\s*\.\.\.current,\s*name: e\.target\.value\s*\}\)\)/);
   assert.match(settingsPageSource, /statusRes\.data\.graduationYearVerified \|\|\s*statusRes\.data\.status === "approved" \|\|\s*lockedFromUser/);
+});
+
+test('Student completion excludes profile photo, sums to 100%, and removes human face detection', () => {
+  const weightsTotal = Object.values(STUDENT_PROFILE_FIELD_WEIGHTS).reduce((sum, w) => sum + w, 0);
+  assert.equal(weightsTotal, 100);
+  assert.equal('Profile photo' in STUDENT_PROFILE_FIELD_WEIGHTS, false);
+
+  const studentWithoutPhoto = {
+    role: 'student',
+    name: 'Priyanshu Bhati',
+    username: 'priyanshu-bhati',
+    headline: 'Full Stack Developer',
+    email: 'priyanshu@example.com',
+    phone: '+919876543210',
+    location: 'Roorkee',
+    college: 'Haridwar University',
+    course: 'B.Tech / B.E',
+    branch: 'Computer Science and Engineering',
+    graduationYear: 2027,
+    experienceLevel: 'Internship Experience',
+    resumeUrl: '/uploads/resumes/resume.pdf',
+    profileIcon: '',
+  };
+
+  assert.deepEqual(getMissingStudentProfileFields(studentWithoutPhoto), []);
+  assert.equal(calculateStudentProfileCompletion(studentWithoutPhoto), 100);
+  assert.equal(calculateProfileCompletion(studentWithoutPhoto), 100);
+
+  const faceFilePath = path.resolve(__dirname, '../web/src/lib/faceDetection.js');
+  assert.equal(fs.existsSync(faceFilePath), false, 'faceDetection.js must be removed');
+
+  const editorSource = fs.readFileSync(path.resolve(__dirname, '../web/src/components/ProfileImageEditor.jsx'), 'utf-8');
+  assert.equal(editorSource.includes('detectHumanFace'), false);
+  assert.equal(settingsPageSource.includes('detectHumanFace'), false);
+  assert.equal(settingsPageSource.includes('profilePhotoFaceVerified'), false);
+
+  const bannerSource = fs.readFileSync(path.resolve(__dirname, '../web/src/features/profile/CompletionBanner.jsx'), 'utf-8');
+  assert.equal(bannerSource.includes('human profile picture'), false);
+
+  const adminUsersSource = fs.readFileSync(path.resolve(__dirname, '../web/src/app/admin/users/page.jsx'), 'utf-8');
+  assert.equal(adminUsersSource.includes('Unverified profile photo'), false);
+  assert.equal(adminUsersSource.includes('profilePhotoFaceVerified'), false);
+});
+
+test('Student /profile page handles API load errors cleanly with Retry and Sign In actions', () => {
+  const profilePageSource = fs.readFileSync(path.resolve(__dirname, '../web/src/app/profile/page.jsx'), 'utf-8');
+  assert.ok(profilePageSource.includes('throwOnError: true'), '/profile must surface /auth/me errors');
+  assert.equal(profilePageSource.includes('No profile found in database.'), false);
+  assert.ok(profilePageSource.includes('Retry'), '/profile must render a Retry action for transient errors');
+  assert.ok(profilePageSource.includes('href="/login"'), '/profile must provide a Sign In link');
 });

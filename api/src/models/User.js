@@ -187,9 +187,6 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
-    profilePhotoFaceVerified: {
-      type: Boolean,
-    },
     profileIconFileId: {
       type: String,
       default: null,

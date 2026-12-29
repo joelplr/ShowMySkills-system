@@ -4,8 +4,6 @@ const hasItems = (value, predicate = (item) => Boolean(item)) =>
 const hasNamedItem = (value, field) => hasItems(value, (item) => hasText(item?.[field]));
 const hasResume = (profile = {}) =>
   hasText(profile.resumeUrl) || hasText(profile.resumeFileId);
-const hasVerifiedProfilePhoto = (profile = {}) =>
-  hasText(profile.profileIcon) && profile.profilePhotoFaceVerified !== false;
 
 const weightedCompletion = (criteria) => {
   const total = criteria.reduce((score, [weight, complete]) => score + (complete ? weight : 0), 0);
@@ -34,7 +32,6 @@ export function getMissingStudentProfileFields(profile = {}) {
   requireField(hasText(profile.branch), 'Branch');
   requireField(Number(profile.graduationYear) > 0, 'Graduation year');
   requireField(hasText(profile.experienceLevel), 'Experience level');
-  requireField(hasVerifiedProfilePhoto(profile), 'Profile photo');
   requireField(hasResume(profile), 'Resume');
 
   return missing;
@@ -105,7 +102,7 @@ export const calculateProfileCompletion = (profile = {}) => {
   return weightedCompletion([
     [10, hasText(profile.name)],
     [5, hasText(profile.username)],
-    [10, hasText(profile.headline)],
+    [15, hasText(profile.headline)],
     [5, hasText(profile.email)],
     [5, hasText(profile.phone)],
     [5, hasText(profile.location)],
@@ -113,16 +110,15 @@ export const calculateProfileCompletion = (profile = {}) => {
     [5, hasText(profile.course)],
     [5, hasText(profile.branch)],
     [5, Number(profile.graduationYear) > 0],
-    [5, hasText(profile.experienceLevel)],
-    [15, hasVerifiedProfilePhoto(profile)],
-    [15, hasResume(profile)],
+    [10, hasText(profile.experienceLevel)],
+    [20, hasResume(profile)],
   ]);
 };
 
 export async function syncStudentCompletionScores(UserModel) {
   const students = await UserModel.find({ role: 'student' })
     .select(
-      'role name username headline email phone location college course branch graduationYear experienceLevel profileIcon profilePhotoFaceVerified resumeUrl resumeFileId completionPercentage'
+      'role name username headline email phone location college course branch graduationYear experienceLevel profileIcon resumeUrl resumeFileId completionPercentage'
     )
     .lean();
   const updates = [];

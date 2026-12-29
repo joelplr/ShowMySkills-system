@@ -9,8 +9,6 @@ const hasStudentSkill = (profile = {}) =>
   (Array.isArray(profile.primarySkills) && profile.primarySkills.some(hasText));
 const hasInterests = (profile = {}) =>
   Array.isArray(profile.interests) && profile.interests.some(hasText);
-const hasVerifiedProfilePhoto = (profile = {}) =>
-  hasText(profile.profileIcon) && profile.profilePhotoFaceVerified !== false;
 const hasResume = (profile = {}) =>
   hasText(profile.resumeUrl) || hasText(profile.resumeFileId);
 
@@ -151,7 +149,7 @@ export function calculateStudentProfileCompletion(profile = {}) {
   const criteria = [
     [10, hasText(profile.name)],
     [5, hasText(profile.username)],
-    [10, hasText(profile.headline)],
+    [15, hasText(profile.headline)],
     [5, hasText(profile.email)],
     [5, hasText(profile.phone)],
     [5, hasText(profile.location)],
@@ -159,9 +157,8 @@ export function calculateStudentProfileCompletion(profile = {}) {
     [5, hasText(profile.course)],
     [5, hasText(profile.branch)],
     [5, Number(profile.graduationYear) > 0],
-    [5, hasText(profile.experienceLevel)],
-    [15, hasVerifiedProfilePhoto(profile)],
-    [15, hasResume(profile)],
+    [10, hasText(profile.experienceLevel)],
+    [20, hasResume(profile)],
   ];
   const total = criteria.reduce((score, [weight, complete]) => score + (complete ? weight : 0), 0);
   return Math.max(0, Math.min(100, Math.round(total)));
@@ -241,7 +238,6 @@ export function getMissingStudentProfileFields(profile = {}) {
   requireField(hasText(profile.branch), "Branch");
   requireField(Number(profile.graduationYear) > 0, "Graduation year");
   requireField(hasText(profile.experienceLevel), "Experience level");
-  requireField(hasVerifiedProfilePhoto(profile), "Profile photo");
   requireField(hasResume(profile), "Resume");
 
   return missing;
@@ -250,7 +246,7 @@ export function getMissingStudentProfileFields(profile = {}) {
 export const STUDENT_PROFILE_FIELD_WEIGHTS = {
   "Full name": 10,
   Username: 5,
-  "Professional headline": 10,
+  "Professional headline": 15,
   "Email address": 5,
   "Phone number": 5,
   Location: 5,
@@ -258,9 +254,8 @@ export const STUDENT_PROFILE_FIELD_WEIGHTS = {
   Course: 5,
   Branch: 5,
   "Graduation year": 5,
-  "Experience level": 5,
-  "Profile photo": 15,
-  Resume: 15,
+  "Experience level": 10,
+  Resume: 20,
 };
 
 export function formatMissingFieldWithWeight(label) {

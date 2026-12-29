@@ -77,6 +77,7 @@ export const tokenStorage = {
 let refreshPromise = null;
 let currentUserPromise = null;
 let currentUserPromiseToken = null;
+let currentUserPromiseThrowOnError = null;
 
 function clearAuthenticationState() {
   tokenStorage.clearTokens();
@@ -426,19 +427,32 @@ export const authService = {
     return res;
   },
 
-  getCurrentUser: async () => {
+  getCurrentUser: async ({ throwOnError = false } = {}) => {
     const token = tokenStorage.getAccessToken();
-    if (currentUserPromise && currentUserPromiseToken === token) {
+    const shouldThrow = Boolean(throwOnError);
+    if (
+      currentUserPromise &&
+      currentUserPromiseToken === token &&
+      currentUserPromiseThrowOnError === shouldThrow
+    ) {
       return currentUserPromise;
     }
-    const request = apiFetchWithFallback("/auth/me", "GET", null, null).finally(() => {
+    const request = (
+      shouldThrow
+        ? apiRequest("/auth/me", "GET").then((json) =>
+            json?.data !== undefined ? json.data : json
+          )
+        : apiFetchWithFallback("/auth/me", "GET", null, null)
+    ).finally(() => {
       if (currentUserPromise === request) {
         currentUserPromise = null;
         currentUserPromiseToken = null;
+        currentUserPromiseThrowOnError = null;
       }
     });
     currentUserPromise = request;
     currentUserPromiseToken = token;
+    currentUserPromiseThrowOnError = shouldThrow;
     return request;
   },
 
