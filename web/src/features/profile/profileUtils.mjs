@@ -267,6 +267,8 @@ export function evaluateStudentApplicationRequirements(user) {
   if (!user) {
     return {
       canApply: false,
+      code: "LOGIN_REQUIRED",
+      graduationExpired: false,
       verificationApproved: false,
       verificationStatus: "not_submitted",
       profileComplete: false,
@@ -276,11 +278,17 @@ export function evaluateStudentApplicationRequirements(user) {
     };
   }
 
+  // Strictly use the server-authoritative student ID-card approval state.
+  // Never substitute email verification, profile photo, or profile completion.
   const verificationStatus =
-    user.studentVerificationStatus || (user.collegeIdVerified ? "approved" : "not_submitted");
-  const verificationApproved =
-    verificationStatus === "approved" ||
-    (!user.studentVerificationStatus && Boolean(user.collegeIdVerified));
+    user.collegeIdVerified === true
+      ? "approved"
+      : String(user.studentVerificationStatus || "not_submitted").trim().toLowerCase() ||
+        "not_submitted";
+  const verificationApproved = verificationStatus === "approved";
+  const graduationExpired = Boolean(
+    user.graduationExpired || user.studentEligibility?.graduationExpired
+  );
 
   const missingFields = getMissingStudentProfileFields(user);
   const hasExplicitPercentage = typeof user.completionPercentage === "number";
@@ -304,8 +312,37 @@ export function evaluateStudentApplicationRequirements(user) {
     ? completionPercentage >= 100 && missingFields.length === 0
     : completionPercentage >= 100;
 
+  let code = null;
   let message = "";
-  if (!profileComplete) {
+
+  if (graduationExpired) {
+    code = "GRADUATION_EXPIRED";
+    message =
+      user.studentEligibility?.blockMessage ||
+      "Your confirmed graduation year has passed. Contact support or request an admin review before applying.";
+  } else if (!verificationApproved && !profileComplete) {
+    code = "VERIFICATION_REQUIRED";
+    const preview = missingFields.slice(0, 4).join(", ");
+    const suffix = missingFields.length > 4 ? ", and more" : "";
+    const missingText = preview ? ` Missing: ${preview}${suffix}.` : "";
+    message = `Your student ID card verification must be approved and your profile must be 100% complete before applying (currently ${completionPercentage}%).${missingText}`;
+  } else if (!verificationApproved) {
+    code = "VERIFICATION_REQUIRED";
+    if (verificationStatus === "pending") {
+      message =
+        "Your student ID card verification is pending admin approval. You can apply as soon as it is approved.";
+    } else if (verificationStatus === "rejected") {
+      message =
+        "Your student ID card verification was rejected or needs changes. Resubmit your ID card in the Verification Centre before applying.";
+    } else if (verificationStatus === "on_hold") {
+      message =
+        "Your student ID card verification is currently on hold. Review the Verification Centre before applying.";
+    } else {
+      message =
+        "Your student ID card verification must be approved before applying. Upload your student ID card in the Verification Centre.";
+    }
+  } else if (!profileComplete) {
+    code = "PROFILE_INCOMPLETE";
     const preview = missingFields.slice(0, 4).join(", ");
     const suffix = missingFields.length > 4 ? ", and more" : "";
     const missingText = preview ? ` Missing: ${preview}${suffix}.` : "";
@@ -313,7 +350,9 @@ export function evaluateStudentApplicationRequirements(user) {
   }
 
   return {
-    canApply: profileComplete,
+    canApply: verificationApproved && profileComplete && !graduationExpired,
+    code,
+    graduationExpired,
     verificationApproved,
     verificationStatus,
     profileComplete,

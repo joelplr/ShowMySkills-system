@@ -1,4 +1,51 @@
+import { sanitizeReturnPath } from "../internships/guestDecisions.mjs";
+
 export const MAX_STUDENT_ID_BYTES = 5 * 1024 * 1024;
+export const VERIFICATION_RETURN_PATH_KEY = "showmyskills:verification-return-path:v1";
+
+function getDefaultSessionStorage() {
+  try {
+    return typeof window !== "undefined" ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildVerificationUrlWithReturn(returnTo, basePath = "/verification") {
+  const safePath = sanitizeReturnPath(returnTo);
+  if (!safePath) return basePath;
+  const separator = basePath.includes("?") ? "&" : "?";
+  return `${basePath}${separator}returnTo=${encodeURIComponent(safePath)}`;
+}
+
+export function saveVerificationReturnPath(returnTo, storage = getDefaultSessionStorage()) {
+  const safePath = sanitizeReturnPath(returnTo);
+  if (!safePath || !storage || typeof storage.setItem !== "function") return null;
+  try {
+    storage.setItem(VERIFICATION_RETURN_PATH_KEY, safePath);
+    return safePath;
+  } catch {
+    return null;
+  }
+}
+
+export function getVerificationReturnPath(storage = getDefaultSessionStorage()) {
+  if (!storage || typeof storage.getItem !== "function") return null;
+  try {
+    return sanitizeReturnPath(storage.getItem(VERIFICATION_RETURN_PATH_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function clearVerificationReturnPath(storage = getDefaultSessionStorage()) {
+  if (!storage || typeof storage.removeItem !== "function") return;
+  try {
+    storage.removeItem(VERIFICATION_RETURN_PATH_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
 export const ALLOWED_STUDENT_ID_MIMES = [
   "image/jpeg",
   "image/png",

@@ -1007,7 +1007,7 @@ export default function InternshipsPage() {
                           : "Unverified Account — Browsing Mode"}
                       </p>
                       <p className="text-[11px] sm:text-xs text-amber-900 mt-0.5 leading-relaxed">
-                        Verify your profile to get access to all student features.
+                        You can browse, save, and view internship details now. Verify your student ID card to submit applications.
                       </p>
                     </div>
                   </div>

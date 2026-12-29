@@ -29,13 +29,17 @@ import {
 import { authService, peopleService, verificationService } from "@/services/apiClient";
 import {
   canStudentSubmitVerification,
+  clearVerificationReturnPath,
   getLatestAdminVerificationMessage,
   getSubmittedVerificationDetails,
+  getVerificationReturnPath,
   getVerificationStatusMeta,
   mergeStudentIdFileSelection,
   parseValidGraduationYear,
+  saveVerificationReturnPath,
   validateStudentIdSelection,
 } from "@/features/verification/verificationUtils.mjs";
+import { sanitizeReturnPath } from "@/features/internships/guestDecisions.mjs";
 
 const STATUS_BADGE_STYLES = {
   not_submitted: "bg-slate-100 text-slate-700 border-slate-200",
@@ -64,9 +68,22 @@ export default function VerificationPage() {
   const [selectedPreviews, setSelectedPreviews] = useState([]);
   const [replaceIndex, setReplaceIndex] = useState(null);
   const [uploadModalStep, setUploadModalStep] = useState(null);
+  const [returnToPath, setReturnToPath] = useState(null);
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
   const pdfInputRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paramReturnTo = sanitizeReturnPath(params.get("returnTo"));
+    if (paramReturnTo) {
+      saveVerificationReturnPath(paramReturnTo);
+      setReturnToPath(paramReturnTo);
+      return;
+    }
+    setReturnToPath(getVerificationReturnPath());
+  }, []);
 
   const loadVerificationState = useCallback(async () => {
     const [currentUser, verStatusRes, collegesList] = await Promise.all([
@@ -342,16 +359,30 @@ export default function VerificationPage() {
             <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => router.push("/profile")}
+                onClick={() => {
+                  if (status === "approved" && returnToPath) {
+                    clearVerificationReturnPath();
+                  }
+                  router.push(returnToPath || "/profile");
+                }}
                 className="text-xs sm:text-sm font-semibold text-[#4B9C93] hover:text-[#3d867e] cursor-pointer"
               >
-                ← Back to Profile
+                {returnToPath ? "← Back to Internship" : "← Back to Profile"}
               </button>
               <Link
-                href="/student/internships"
+                href={returnToPath || "/student/internships"}
+                onClick={() => {
+                  if (status === "approved" && returnToPath) {
+                    clearVerificationReturnPath();
+                  }
+                }}
                 className="text-xs sm:text-sm font-semibold text-gray-600 hover:text-gray-900"
               >
-                Browse Internships
+                {returnToPath
+                  ? status === "approved"
+                    ? "Continue to Internship"
+                    : "Return to Internship"
+                  : "Browse Internships"}
               </Link>
             </div>
 
@@ -363,9 +394,19 @@ export default function VerificationPage() {
             )}
 
             {successMsg && (
-              <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>{successMsg}</span>
+              <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex flex-wrap items-center justify-between gap-2.5">
+                <span className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{successMsg}</span>
+                </span>
+                {returnToPath && (
+                  <Link
+                    href={returnToPath}
+                    className="text-xs font-bold text-emerald-900 underline shrink-0"
+                  >
+                    Return to Internship
+                  </Link>
+                )}
               </div>
             )}
 

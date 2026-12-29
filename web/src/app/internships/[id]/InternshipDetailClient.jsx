@@ -42,6 +42,8 @@ import {
   resolveEffectiveInternshipStatus,
 } from "@/lib/internshipDeck";
 import { evaluateStudentApplicationRequirements } from "@/features/profile/profileUtils.mjs";
+import { buildLoginUrlWithReturn } from "@/features/internships/guestDecisions.mjs";
+import { buildVerificationUrlWithReturn } from "@/features/verification/verificationUtils.mjs";
 
 function formatVerificationStatusLabel(status, approved) {
   if (approved || status === "approved") return "Approved";
@@ -193,6 +195,16 @@ export default function InternshipDetailClient({ id: propId, initialApply = fals
   const formattedEndDate = internship
     ? formatApplicationEndDate(internship.applicationDeadline)
     : "";
+  const detailReturnPath =
+    internshipId && internshipId !== "preview"
+      ? `/internships/details?id=${encodeURIComponent(internshipId)}`
+      : "/internships";
+  const applyReturnPath =
+    internshipId && internshipId !== "preview"
+      ? `/internships/details?id=${encodeURIComponent(internshipId)}&apply=1`
+      : "/internships";
+  const loginHref = buildLoginUrlWithReturn(detailReturnPath);
+  const verificationHref = buildVerificationUrlWithReturn(applyReturnPath);
 
   const handleSubmitApplicationClick = async () => {
     if (isPostingClosed) return;
@@ -233,6 +245,13 @@ export default function InternshipDetailClient({ id: propId, initialApply = fals
 
   const handleBookmark = async () => {
     if (!internshipId) return;
+    if (!tokenStorage.getAccessToken()) {
+      setAccessGate({
+        code: "LOGIN_REQUIRED",
+        message: "Please log in to save internships and view complete details.",
+      });
+      return;
+    }
     try {
       const result = await apiRequest(`/internship-actions/${encodeURIComponent(internshipId)}/action`, "POST", {
         action: isBookmarked ? "unsaved" : "saved",
@@ -240,6 +259,13 @@ export default function InternshipDetailClient({ id: propId, initialApply = fals
       setIsBookmarked(Boolean(result.data?.saved));
       showToast(isBookmarked ? "Removed from bookmarks" : "Bookmarked for later!");
     } catch (err) {
+      if (err?.status === 401) {
+        setAccessGate({
+          code: "LOGIN_REQUIRED",
+          message: "Please log in to save internships and view complete details.",
+        });
+        return;
+      }
       showToast(err.message || "Action failed.");
     }
   };
@@ -353,20 +379,35 @@ export default function InternshipDetailClient({ id: propId, initialApply = fals
                 )}
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  href="/settings"
-                  data-testid="top-gate-complete-profile-link"
-                  className="px-5 py-2.5 rounded-xl bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
-                >
-                  Complete Profile
-                </Link>
-                {!topRequirementNotice.verificationApproved && (
+                {!topRequirementNotice.verificationApproved && !topRequirementNotice.graduationExpired && (
                   <Link
-                    href="/verification"
+                    href={verificationHref}
                     data-testid="top-gate-verification-link"
-                    className="px-5 py-2.5 rounded-xl bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 text-xs sm:text-sm font-bold shadow-2xs transition-colors"
+                    className="px-5 py-2.5 rounded-xl bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
                   >
                     Verification Centre
+                  </Link>
+                )}
+                {topRequirementNotice.graduationExpired && (
+                  <Link
+                    href="/help"
+                    data-testid="top-gate-support-link"
+                    className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
+                  >
+                    Contact Support
+                  </Link>
+                )}
+                {!topRequirementNotice.profileComplete && (
+                  <Link
+                    href="/settings"
+                    data-testid="top-gate-complete-profile-link"
+                    className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
+                      topRequirementNotice.verificationApproved
+                        ? "bg-[#4B9C93] hover:bg-[#3d867e] text-white shadow-xs"
+                        : "bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 shadow-2xs"
+                    }`}
+                  >
+                    Complete Profile
                   </Link>
                 )}
               </div>
@@ -460,7 +501,7 @@ export default function InternshipDetailClient({ id: propId, initialApply = fals
               <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                 {accessGate.code === "LOGIN_REQUIRED" ? (
                   <Link
-                    href="/login"
+                    href={loginHref}
                     data-testid="detail-login-cta"
                     className="px-5 py-2.5 bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors shadow-xs"
                   >
@@ -476,7 +517,7 @@ export default function InternshipDetailClient({ id: propId, initialApply = fals
                   </Link>
                 ) : (
                   <Link
-                    href="/verification"
+                    href={verificationHref}
                     data-testid="detail-verify-cta"
                     className="px-5 py-2.5 bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors shadow-xs"
                   >
