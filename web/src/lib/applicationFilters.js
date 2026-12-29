@@ -190,6 +190,45 @@ export const sortApplications = (applications, sortBy = "recently_applied") => {
   });
 };
 
+export const getApplicationMetrics = (applications = []) => {
+  const list = Array.isArray(applications) ? applications : [];
+  const totalApplied = list.length;
+  if (totalApplied === 0) {
+    return {
+      totalApplied: 0,
+      activeStages: 0,
+      offersReceived: 0,
+      respondedCount: 0,
+      responseRate: 0,
+    };
+  }
+
+  let activeStages = 0;
+  let offersReceived = 0;
+  let respondedCount = 0;
+
+  for (const app of list) {
+    const status = normalizeStatus(app?.status);
+    if (status === "Reviewing" || status === "Shortlisted" || status === "Interview") {
+      activeStages += 1;
+    }
+    if (status === "Offered") {
+      offersReceived += 1;
+    }
+    if (status !== "Applied") {
+      respondedCount += 1;
+    }
+  }
+
+  return {
+    totalApplied,
+    activeStages,
+    offersReceived,
+    respondedCount,
+    responseRate: Math.round((respondedCount / totalApplied) * 100),
+  };
+};
+
 export const filterApplications = (
   applications,
   {
