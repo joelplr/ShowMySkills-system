@@ -656,7 +656,11 @@ export const peopleService = {
 };
 
 export const applicationService = {
-  getMyApplications: async () => {
+  getMyApplications: async ({ throwOnError = false } = {}) => {
+    if (throwOnError) {
+      const json = await apiRequest("/applications/my-applications", "GET");
+      return json.data !== undefined ? json.data : json;
+    }
     return apiFetchWithFallback("/applications/my-applications", "GET", null, []);
   },
 

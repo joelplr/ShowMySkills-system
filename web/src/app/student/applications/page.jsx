@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   FileText,
@@ -28,6 +28,7 @@ import {
   normalizeStatus,
   sortApplications,
   filterApplications,
+  getApplicationMetrics,
 } from "@/lib/applicationFilters";
 
 const statusStyles = {
@@ -70,6 +71,7 @@ export default function StudentApplicationsPage() {
   const [sortBy, setSortBy] = useState("recently_applied");
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [expandedAppId, setExpandedAppId] = useState(null);
 
   const handleTabChange = (newTab) => {
@@ -80,91 +82,114 @@ export default function StudentApplicationsPage() {
     }
   };
 
-  useEffect(() => {
-    let isMounted = true;
-    setLoading(true);
-    applicationService
-      .getMyApplications()
-      .then((res) => {
-        if (isMounted && res && Array.isArray(res)) {
-          const mapped = res.map((app) => {
-            const internshipId = getInternshipId(app.internship, app.internshipId);
-            const internObj =
-              typeof app.internship === "object" && app.internship ? app.internship : null;
+  const handleResetFilters = () => {
+    setActiveTab("All");
+    setSearchQuery("");
+    setDateFilter("any");
+    setSortBy("recently_applied");
+  };
 
-            const createdTimestamp = app.createdAt ? new Date(app.createdAt).getTime() : 0;
-            const appliedTimestamp = app.appliedDate ? new Date(app.appliedDate).getTime() : 0;
-            const appliedAt =
-              !isNaN(createdTimestamp) && createdTimestamp > 0
-                ? createdTimestamp
-                : !isNaN(appliedTimestamp) && appliedTimestamp > 0
-                ? appliedTimestamp
-                : 0;
+  const mapApplication = useCallback((app) => {
+    const internshipId = getInternshipId(app.internship, app.internshipId);
+    const internObj =
+      typeof app.internship === "object" && app.internship ? app.internship : null;
 
-            const updatedTimestamp = app.updatedAt ? new Date(app.updatedAt).getTime() : 0;
-            const updatedAt =
-              !isNaN(updatedTimestamp) && updatedTimestamp > 0
-                ? updatedTimestamp
-                : appliedAt;
+    const createdTimestamp = app.createdAt ? new Date(app.createdAt).getTime() : 0;
+    const appliedTimestamp = app.appliedDate ? new Date(app.appliedDate).getTime() : 0;
+    const appliedAt =
+      !isNaN(createdTimestamp) && createdTimestamp > 0
+        ? createdTimestamp
+        : !isNaN(appliedTimestamp) && appliedTimestamp > 0
+        ? appliedTimestamp
+        : 0;
 
-            const rawInterview = app.interviewDate ? new Date(app.interviewDate) : null;
-            const interviewTimestamp =
-              rawInterview && !isNaN(rawInterview.getTime()) ? rawInterview.getTime() : 0;
+    const updatedTimestamp = app.updatedAt ? new Date(app.updatedAt).getTime() : 0;
+    const updatedAt =
+      !isNaN(updatedTimestamp) && updatedTimestamp > 0
+        ? updatedTimestamp
+        : appliedAt;
 
-            const dateObj = app.createdAt
-              ? new Date(app.createdAt)
-              : app.appliedDate
-              ? new Date(app.appliedDate)
-              : null;
-            const appliedDate =
-              dateObj && !isNaN(dateObj.getTime())
-                ? dateObj.toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })
-                : "Recently";
+    const rawInterview = app.interviewDate ? new Date(app.interviewDate) : null;
+    const interviewTimestamp =
+      rawInterview && !isNaN(rawInterview.getTime()) ? rawInterview.getTime() : 0;
 
-            return {
-              id: app._id || app.id,
-              internshipId,
-              companyName: internObj?.company || app.companyName || "Partner Company",
-              role: internObj?.role || app.roleTitle || app.role || "Internship Role",
-              location: internObj?.location || app.location || "Remote",
-              workType: internObj?.mode || app.workType || "Remote",
-              stipend: internObj?.stipendText || app.stipend || "Competitive",
-              appliedDate,
-              status: normalizeStatus(app.status),
-              rawStatus: app.status || "applied",
-              appliedAt,
-              updatedAt,
-              interviewDate: app.interviewDate || null,
-              interviewTimestamp,
-              stageNotes: app.notes || "Application submitted successfully.",
-              recruiterId: internObj?.postedBy?._id || internObj?.postedBy?.id ||
-                (typeof internObj?.postedBy === "string" ? internObj.postedBy : "") ||
-                app.company?._id || app.company,
-              recruiterName: internObj?.postedBy?.name || "Hiring Team",
-              recruiterRole: "Talent Acquisition",
-              skillsMatched: internObj?.skills || [],
-              logo: internObj?.companyLogo || app.companyLogo || "",
-              basicDetails: app.basicDetails || null,
-              candidateSnapshot: app.candidateSnapshot || null,
-              questionSnapshots: Array.isArray(app.questionSnapshots) ? app.questionSnapshots : [],
-              answers: Array.isArray(app.answers) ? app.answers : [],
-            };
-          });
-          setApplications(mapped);
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        if (isMounted) setLoading(false);
-      });
-    return () => {
-      isMounted = false;
+    const dateObj = app.createdAt
+      ? new Date(app.createdAt)
+      : app.appliedDate
+      ? new Date(app.appliedDate)
+      : null;
+    const appliedDate =
+      dateObj && !isNaN(dateObj.getTime())
+        ? dateObj.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })
+        : "Recently";
+
+    return {
+      id: app._id || app.id,
+      internshipId,
+      companyName: internObj?.company || app.companyName || "Partner Company",
+      role: internObj?.role || app.roleTitle || app.role || "Internship Role",
+      location: internObj?.location || app.location || "Remote",
+      workType: internObj?.mode || app.workType || "Remote",
+      stipend: internObj?.stipendText || app.stipend || "Competitive",
+      appliedDate,
+      status: normalizeStatus(app.status),
+      rawStatus: app.status || "applied",
+      appliedAt,
+      updatedAt,
+      interviewDate: app.interviewDate || null,
+      interviewTimestamp,
+      stageNotes: app.notes || "Application submitted successfully.",
+      recruiterId: internObj?.postedBy?._id || internObj?.postedBy?.id ||
+        (typeof internObj?.postedBy === "string" ? internObj.postedBy : "") ||
+        app.company?._id || app.company,
+      recruiterName: internObj?.postedBy?.name || "Hiring Team",
+      recruiterRole: "Talent Acquisition",
+      skillsMatched: internObj?.skills || [],
+      logo: internObj?.companyLogo || app.companyLogo || "",
+      basicDetails: app.basicDetails || null,
+      candidateSnapshot: app.candidateSnapshot || null,
+      questionSnapshots: Array.isArray(app.questionSnapshots) ? app.questionSnapshots : [],
+      answers: Array.isArray(app.answers) ? app.answers : [],
     };
   }, []);
+
+  const loadApplications = useCallback(async (isCancelled = () => false) => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const res = await applicationService.getMyApplications({ throwOnError: true });
+      if (isCancelled()) return;
+      if (Array.isArray(res)) {
+        setApplications(res.map(mapApplication));
+      } else {
+        setApplications([]);
+      }
+    } catch (err) {
+      if (isCancelled()) return;
+      setApplications([]);
+      setLoadError(err?.message || "Failed to load your applications. Please try again.");
+    } finally {
+      if (!isCancelled()) setLoading(false);
+    }
+  }, [mapApplication]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadApplications(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadApplications]);
+
+  const metrics = getApplicationMetrics(applications);
+  const hasActiveFilters =
+    activeTab !== "All" || searchQuery.trim().length > 0 || dateFilter !== "any";
+  const selectedDateLabel =
+    dateAppliedOptions.find((opt) => opt.value === dateFilter)?.label?.toLowerCase() || "";
 
   const filteredApplications = sortApplications(
     filterApplications(applications, {
@@ -211,7 +236,7 @@ export default function StudentApplicationsPage() {
                 Total Applied
               </p>
               <p className="text-xl font-extrabold text-slate-900 mt-0.5">
-                {applications.length}
+                {loading || loadError ? "—" : metrics.totalApplied}
               </p>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -219,11 +244,7 @@ export default function StudentApplicationsPage() {
                 In Active Stages
               </p>
               <p className="text-xl font-extrabold text-blue-600 mt-0.5">
-                {
-                  applications.filter((a) =>
-                    ["Reviewing", "Shortlisted", "Interview"].includes(a.status)
-                  ).length
-                }
+                {loading || loadError ? "—" : metrics.activeStages}
               </p>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -231,7 +252,7 @@ export default function StudentApplicationsPage() {
                 Offers Received
               </p>
               <p className="text-xl font-extrabold text-emerald-600 mt-0.5">
-                {applications.filter((a) => a.status === "Offered").length}
+                {loading || loadError ? "—" : metrics.offersReceived}
               </p>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -239,7 +260,7 @@ export default function StudentApplicationsPage() {
                 Response Rate
               </p>
               <p className="text-xl font-extrabold text-[#4B9C93] mt-0.5">
-                100%
+                {loading || loadError ? "—" : `${metrics.responseRate}%`}
               </p>
             </div>
           </div>
@@ -336,6 +357,25 @@ export default function StudentApplicationsPage() {
                 <div className="w-8 h-8 border-4 border-[#4B9C93]/20 border-t-[#4B9C93] rounded-full animate-spin mx-auto" />
                 <p className="text-xs text-slate-500">Loading your applications...</p>
               </div>
+            ) : loadError ? (
+              <div className="bg-white rounded-2xl border border-rose-200 p-12 text-center space-y-3">
+                <div className="w-12 h-12 rounded-full bg-rose-50 flex items-center justify-center mx-auto text-rose-500">
+                  <AlertCircle className="w-6 h-6" />
+                </div>
+                <h3 className="font-bold text-sm text-slate-800">
+                  Unable to load applications
+                </h3>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  {loadError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => loadApplications()}
+                  className="inline-block mt-2 px-4 py-2 bg-[#4B9C93] text-white text-xs font-semibold rounded-xl hover:bg-[#3d867e] transition-colors cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
             ) : filteredApplications.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
@@ -347,16 +387,31 @@ export default function StudentApplicationsPage() {
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
                   {searchQuery.trim()
                     ? `No applications matched "${searchQuery.trim()}".`
+                    : activeTab !== "All" && dateFilter !== "any"
+                    ? `No "${activeTab}" applications found in the ${selectedDateLabel}.`
                     : activeTab !== "All"
                     ? `You do not have any applications matching "${activeTab}". Browse open internships to submit an application.`
+                    : dateFilter !== "any"
+                    ? `No applications found in the ${selectedDateLabel}.`
                     : "You haven't submitted any internship applications yet."}
                 </p>
-                <Link
-                  href="/student/internships"
-                  className="inline-block mt-2 px-4 py-2 bg-[#4B9C93] text-white text-xs font-semibold rounded-xl hover:bg-[#3d867e] transition-colors"
-                >
-                  Browse Internships
-                </Link>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      Reset filters
+                    </button>
+                  )}
+                  <Link
+                    href="/student/internships"
+                    className="inline-block px-4 py-2 bg-[#4B9C93] text-white text-xs font-semibold rounded-xl hover:bg-[#3d867e] transition-colors"
+                  >
+                    Browse Internships
+                  </Link>
+                </div>
               </div>
             ) : (
               filteredApplications.map((app) => {
