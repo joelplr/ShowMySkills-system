@@ -68,7 +68,7 @@ export const corsOptions = {
     'Accept',
     'Origin',
   ],
-  exposedHeaders: ['RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset'],
+  exposedHeaders: ['RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'Retry-After'],
   credentials: true,
   maxAge: 86400, // 24 hours preflight cache
 };
@@ -77,12 +77,57 @@ export const corsOptions = {
  * ──── 3. Rate Limiters ────
  */
 
-// Global general API limiter: 300 requests per 15 minutes per IP
+export function parsePositiveIntEnv(value, fallback) {
+  const parsed = Number.parseInt(String(value ?? ''), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function parseTrustProxyEnv(value) {
+  if (value === undefined || value === null || value === '') return 1;
+  const normalized = String(value).trim().toLowerCase();
+  if (normalized === 'false' || normalized === '0') return false;
+  if (/^\d+$/.test(normalized)) {
+    const hops = Number.parseInt(normalized, 10);
+    return hops > 0 ? hops : false;
+  }
+  return 1;
+}
+
+const DEDICATED_RATE_LIMITED_PATHS = new Set([
+  '/health',
+  '/health/live',
+  '/auth/login',
+  '/auth/google',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/send-otp',
+  '/auth/verify-otp',
+  '/auth/verify-email',
+  '/auth/verify-email-link',
+  '/auth/verify-reset-otp',
+  '/auth/two-factor',
+  '/auth/switch-role',
+  '/auth/delete-account/request-otp',
+  '/auth/delete-account/confirm',
+]);
+
+export function shouldSkipGlobalRateLimit(req) {
+  if (!req) return false;
+  if (String(req.method || '').toUpperCase() === 'OPTIONS') return true;
+  const rawPath = String(req.path || '').split('?')[0];
+  const normalizedPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+  return DEDICATED_RATE_LIMITED_PATHS.has(normalizedPath);
+}
+
+// Global general API limiter: 1000 requests per 15 minutes per IP (configurable)
 export const globalRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300,
+  max: parsePositiveIntEnv(process.env.GLOBAL_RATE_LIMIT_MAX, 1000),
   standardHeaders: true,
   legacyHeaders: false,
+  skip: shouldSkipGlobalRateLimit,
   message: {
     success: false,
     error: 'TooManyRequests',
@@ -90,16 +135,30 @@ export const globalRateLimiter = rateLimit({
   },
 });
 
-// Authentication rate limiter: 10 attempts per 15 minutes per IP (Login, Register, Password Reset)
+// Authentication rate limiter: 15 failed attempts per 15 minutes per IP (Login, Register, Password Reset)
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 15,
+  max: parsePositiveIntEnv(process.env.AUTH_RATE_LIMIT_MAX, 15),
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
     error: 'TooManyRequests',
     message: 'Too many authentication attempts. Please wait 15 minutes before trying again.',
+  },
+});
+
+// Dedicated token refresh limiter so normal session renewals do not consume login attempts
+export const refreshRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: parsePositiveIntEnv(process.env.REFRESH_RATE_LIMIT_MAX, 60),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: 'TooManyRequests',
+    message: 'Too many session refresh requests. Please wait a moment and try again.',
   },
 });
 
