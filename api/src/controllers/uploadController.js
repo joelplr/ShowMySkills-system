@@ -255,7 +255,6 @@ export const uploadController = {
       buildUpdateFields: (uploaded) => ({
         profileIcon: uploaded.url,
         profileIconFileId: uploaded.fileId,
-        profilePhotoFaceVerified: true,
       }),
     }),
 
@@ -272,7 +271,6 @@ export const uploadController = {
       clearFields: {
         profileIcon: null,
         profileIconFileId: null,
-        profilePhotoFaceVerified: false,
       },
       notFoundMessage: 'No avatar found to delete',
       successMessage: 'Avatar deleted successfully',

@@ -9,8 +9,6 @@ const hasStudentSkill = (profile = {}) =>
   (Array.isArray(profile.primarySkills) && profile.primarySkills.some(hasText));
 const hasInterests = (profile = {}) =>
   Array.isArray(profile.interests) && profile.interests.some(hasText);
-const hasVerifiedProfilePhoto = (profile = {}) =>
-  hasText(profile.profileIcon) && profile.profilePhotoFaceVerified !== false;
 const hasResume = (profile = {}) =>
   hasText(profile.resumeUrl) || hasText(profile.resumeFileId);
 
@@ -151,7 +149,7 @@ export function calculateStudentProfileCompletion(profile = {}) {
   const criteria = [
     [10, hasText(profile.name)],
     [5, hasText(profile.username)],
-    [10, hasText(profile.headline)],
+    [15, hasText(profile.headline)],
     [5, hasText(profile.email)],
     [5, hasText(profile.phone)],
     [5, hasText(profile.location)],
@@ -159,9 +157,8 @@ export function calculateStudentProfileCompletion(profile = {}) {
     [5, hasText(profile.course)],
     [5, hasText(profile.branch)],
     [5, Number(profile.graduationYear) > 0],
-    [5, hasText(profile.experienceLevel)],
-    [15, hasVerifiedProfilePhoto(profile)],
-    [15, hasResume(profile)],
+    [10, hasText(profile.experienceLevel)],
+    [20, hasResume(profile)],
   ];
   const total = criteria.reduce((score, [weight, complete]) => score + (complete ? weight : 0), 0);
   return Math.max(0, Math.min(100, Math.round(total)));
@@ -241,7 +238,6 @@ export function getMissingStudentProfileFields(profile = {}) {
   requireField(hasText(profile.branch), "Branch");
   requireField(Number(profile.graduationYear) > 0, "Graduation year");
   requireField(hasText(profile.experienceLevel), "Experience level");
-  requireField(hasVerifiedProfilePhoto(profile), "Profile photo");
   requireField(hasResume(profile), "Resume");
 
   return missing;
@@ -250,7 +246,7 @@ export function getMissingStudentProfileFields(profile = {}) {
 export const STUDENT_PROFILE_FIELD_WEIGHTS = {
   "Full name": 10,
   Username: 5,
-  "Professional headline": 10,
+  "Professional headline": 15,
   "Email address": 5,
   "Phone number": 5,
   Location: 5,
@@ -258,9 +254,8 @@ export const STUDENT_PROFILE_FIELD_WEIGHTS = {
   Course: 5,
   Branch: 5,
   "Graduation year": 5,
-  "Experience level": 5,
-  "Profile photo": 15,
-  Resume: 15,
+  "Experience level": 10,
+  Resume: 20,
 };
 
 export function formatMissingFieldWithWeight(label) {
@@ -272,6 +267,8 @@ export function evaluateStudentApplicationRequirements(user) {
   if (!user) {
     return {
       canApply: false,
+      code: "LOGIN_REQUIRED",
+      graduationExpired: false,
       verificationApproved: false,
       verificationStatus: "not_submitted",
       profileComplete: false,
@@ -281,11 +278,17 @@ export function evaluateStudentApplicationRequirements(user) {
     };
   }
 
+  // Strictly use the server-authoritative student ID-card approval state.
+  // Never substitute email verification, profile photo, or profile completion.
   const verificationStatus =
-    user.studentVerificationStatus || (user.collegeIdVerified ? "approved" : "not_submitted");
-  const verificationApproved =
-    verificationStatus === "approved" ||
-    (!user.studentVerificationStatus && Boolean(user.collegeIdVerified));
+    user.collegeIdVerified === true
+      ? "approved"
+      : String(user.studentVerificationStatus || "not_submitted").trim().toLowerCase() ||
+        "not_submitted";
+  const verificationApproved = verificationStatus === "approved";
+  const graduationExpired = Boolean(
+    user.graduationExpired || user.studentEligibility?.graduationExpired
+  );
 
   const missingFields = getMissingStudentProfileFields(user);
   const hasExplicitPercentage = typeof user.completionPercentage === "number";
@@ -309,8 +312,37 @@ export function evaluateStudentApplicationRequirements(user) {
     ? completionPercentage >= 100 && missingFields.length === 0
     : completionPercentage >= 100;
 
+  let code = null;
   let message = "";
-  if (!profileComplete) {
+
+  if (graduationExpired) {
+    code = "GRADUATION_EXPIRED";
+    message =
+      user.studentEligibility?.blockMessage ||
+      "Your confirmed graduation year has passed. Contact support or request an admin review before applying.";
+  } else if (!verificationApproved && !profileComplete) {
+    code = "VERIFICATION_REQUIRED";
+    const preview = missingFields.slice(0, 4).join(", ");
+    const suffix = missingFields.length > 4 ? ", and more" : "";
+    const missingText = preview ? ` Missing: ${preview}${suffix}.` : "";
+    message = `Your student ID card verification must be approved and your profile must be 100% complete before applying (currently ${completionPercentage}%).${missingText}`;
+  } else if (!verificationApproved) {
+    code = "VERIFICATION_REQUIRED";
+    if (verificationStatus === "pending") {
+      message =
+        "Your student ID card verification is pending admin approval. You can apply as soon as it is approved.";
+    } else if (verificationStatus === "rejected") {
+      message =
+        "Your student ID card verification was rejected or needs changes. Resubmit your ID card in the Verification Centre before applying.";
+    } else if (verificationStatus === "on_hold") {
+      message =
+        "Your student ID card verification is currently on hold. Review the Verification Centre before applying.";
+    } else {
+      message =
+        "Your student ID card verification must be approved before applying. Upload your student ID card in the Verification Centre.";
+    }
+  } else if (!profileComplete) {
+    code = "PROFILE_INCOMPLETE";
     const preview = missingFields.slice(0, 4).join(", ");
     const suffix = missingFields.length > 4 ? ", and more" : "";
     const missingText = preview ? ` Missing: ${preview}${suffix}.` : "";
@@ -318,7 +350,9 @@ export function evaluateStudentApplicationRequirements(user) {
   }
 
   return {
-    canApply: profileComplete,
+    canApply: verificationApproved && profileComplete && !graduationExpired,
+    code,
+    graduationExpired,
     verificationApproved,
     verificationStatus,
     profileComplete,

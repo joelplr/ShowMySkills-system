@@ -207,26 +207,31 @@ test("guest internship actions require login without proceeding and point to /lo
   assert.equal(invoked, false);
 });
 
-test("guest discovery page shows a wide, clickable, dismissible top login banner instead of mutating state", async () => {
+test("guest discovery page lets guests accept/skip locally while save and details show login banner with returnTo", async () => {
   const source = await readFile(
     new URL("../web/src/app/internships/page.jsx", import.meta.url),
     "utf8"
   );
 
-  // Guard runs before swipe animation or state updates in card/button handlers and unsave
-  assert.match(source, /const guardGuestAction = \(action\) =>/);
-  assert.match(source, /if \(guardGuestAction\(action\)\) return;/);
+  // Guard runs for save/unsave/details and passes returnTo=/internships
+  assert.match(source, /const guardGuestAction = \(action, returnInternshipId = null\) =>/);
+  assert.match(source, /returnTo:\s*"\/internships"/);
+  assert.match(source, /if \(guardGuestAction\("details", internship\.id\)\) return;/);
+  assert.match(source, /if \(guardGuestAction\("details",/);
   assert.match(source, /if \(guardGuestAction\("rejected"\)\) return;/);
   assert.match(source, /if \(guardGuestAction\("unsaved"\)\) return;/);
+
+  // Guests can accept and skip locally without calling saveInternshipAction or showing the login banner
+  assert.match(source, /if \(isGuestDecisionAction\(action\)\) \{[\s\S]*?saveGuestDecision\(activeCard\.id, action\);/);
 
   // Guard clears toast so the top banner is not just a small temporary toast
   assert.match(source, /setToastMessage\(""\);\s*setGuestLoginBanner\(prompt\);/);
 
   // Guard checks happen before setButtonSwipeDirection or saveInternshipAction
   const buttonHandlerIndex = source.indexOf("const triggerButtonSwipe = async (direction) =>");
-  const guardInButtonIndex = source.indexOf("if (guardGuestAction(action)) return;", buttonHandlerIndex);
+  const guestBranchIndex = source.indexOf("if (!tokenStorage.getAccessToken()) {", buttonHandlerIndex);
   const swipeAnimIndex = source.indexOf("setButtonSwipeDirection(direction);", buttonHandlerIndex);
-  assert.ok(buttonHandlerIndex > -1 && guardInButtonIndex > buttonHandlerIndex && guardInButtonIndex < swipeAnimIndex);
+  assert.ok(buttonHandlerIndex > -1 && guestBranchIndex > buttonHandlerIndex && guestBranchIndex < swipeAnimIndex);
 
   // Banner markup: top of page, wide (w-full inside max-w-3xl), accessible alert, clickable to /login, dismissible
   assert.match(source, /id="guest-login-banner"/);
@@ -236,4 +241,5 @@ test("guest discovery page shows a wide, clickable, dismissible top login banner
   assert.match(source, /<Link[\s\S]*href=\{guestLoginBanner\.loginPath \|\| "\/login"\}/);
   assert.match(source, /aria-label="Dismiss login reminder"/);
   assert.match(source, /setGuestLoginBanner\(null\);/);
+  assert.match(source, /id="guest-sync-banner"/);
 });

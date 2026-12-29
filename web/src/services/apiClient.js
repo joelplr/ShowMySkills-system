@@ -75,6 +75,9 @@ export const tokenStorage = {
 };
 
 let refreshPromise = null;
+let currentUserPromise = null;
+let currentUserPromiseToken = null;
+let currentUserPromiseThrowOnError = null;
 
 function clearAuthenticationState() {
   tokenStorage.clearTokens();
@@ -233,6 +236,10 @@ export async function apiRequest(endpoint, method = "GET", body = null, customHe
       );
       err.status = res.status;
       err.data = errorData;
+      const retryAfter = res.headers?.get?.("Retry-After");
+      if (retryAfter) {
+        err.retryAfter = retryAfter;
+      }
       throw err;
     }
 
@@ -420,8 +427,33 @@ export const authService = {
     return res;
   },
 
-  getCurrentUser: async () => {
-    return apiFetchWithFallback("/auth/me", "GET", null, null);
+  getCurrentUser: async ({ throwOnError = false } = {}) => {
+    const token = tokenStorage.getAccessToken();
+    const shouldThrow = Boolean(throwOnError);
+    if (
+      currentUserPromise &&
+      currentUserPromiseToken === token &&
+      currentUserPromiseThrowOnError === shouldThrow
+    ) {
+      return currentUserPromise;
+    }
+    const request = (
+      shouldThrow
+        ? apiRequest("/auth/me", "GET").then((json) =>
+            json?.data !== undefined ? json.data : json
+          )
+        : apiFetchWithFallback("/auth/me", "GET", null, null)
+    ).finally(() => {
+      if (currentUserPromise === request) {
+        currentUserPromise = null;
+        currentUserPromiseToken = null;
+        currentUserPromiseThrowOnError = null;
+      }
+    });
+    currentUserPromise = request;
+    currentUserPromiseToken = token;
+    currentUserPromiseThrowOnError = shouldThrow;
+    return request;
   },
 
   updateCurrentUser: async (profileData) => {
@@ -626,6 +658,12 @@ export const internshipService = {
   },
 };
 
+export const internshipActionService = {
+  syncGuestDecisions: async (decisions) => {
+    return apiRequest("/internship-actions/sync-guest-decisions", "POST", { decisions });
+  },
+};
+
 export const companyService = {
   getByHandle: async (handle) => {
     const clean = encodeURIComponent(String(handle || "").trim().replace(/^@+/, ""));
@@ -656,7 +694,11 @@ export const peopleService = {
 };
 
 export const applicationService = {
-  getMyApplications: async () => {
+  getMyApplications: async ({ throwOnError = false } = {}) => {
+    if (throwOnError) {
+      const json = await apiRequest("/applications/my-applications", "GET");
+      return json.data !== undefined ? json.data : json;
+    }
     return apiFetchWithFallback("/applications/my-applications", "GET", null, []);
   },
 

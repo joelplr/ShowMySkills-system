@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authController } from '../controllers/authController.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
-import { authRateLimiter, otpRateLimiter } from '../middleware/security.js';
+import { authRateLimiter, otpRateLimiter, refreshRateLimiter } from '../middleware/security.js';
 import { validateLogin, validateProfileUpdate, validateRegister } from '../validators/authValidator.js';
 import { handleSingleUpload, uploadStudentIdDocument } from '../services/uploadService.js';
 
@@ -555,7 +555,7 @@ router.put('/me', authMiddleware, validateProfileUpdate, authController.updateMe
  *       401:
  *         description: Invalid or expired refresh token
  */
-router.post('/refresh', authRateLimiter, authController.refresh);
+router.post('/refresh', refreshRateLimiter, authController.refresh);
 
 /**
  * @openapi

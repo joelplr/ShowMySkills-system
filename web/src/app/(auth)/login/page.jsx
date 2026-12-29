@@ -7,6 +7,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { authService } from "@/services/apiClient";
 import { getUserDashboardPath, getUserRole } from "@/hooks/useAuth";
 import { markLoginVerificationReminderPending } from "@/features/verification/verificationUtils.mjs";
+import { sanitizeReturnPath } from "@/features/internships/guestDecisions.mjs";
 import GoogleContinue from "@/features/auth/GoogleContinue";
 
 const roleConfigs = {
@@ -106,8 +107,9 @@ function LoginFormContent() {
       const res = await authService.login(normalizedEmail, submittedPassword, activeRole);
       maybeQueueStudentVerificationReminder(res?.data);
       const targetRoute = getUserDashboardPath(res?.data) || config.dashboardRoute;
+      const safeReturnTo = sanitizeReturnPath(searchParams.get("returnTo"));
       const apply = searchParams.get("apply");
-      router.push(activeRole === "student" && ["admin","ambassador"].includes(apply) ? "/signup?role=" + apply : targetRoute);
+      router.push(activeRole === "student" && ["admin","ambassador"].includes(apply) ? "/signup?role=" + apply : (safeReturnTo || targetRoute));
     } catch (err) {
       // Keep browser/network details out of the user-facing form. They are
       // still useful to developers while diagnosing a failed request.
@@ -328,7 +330,10 @@ function LoginFormContent() {
             key={activeRole}
             role={activeRole}
             disabled={loading}
-            onAuthenticated={(user) => router.push(getUserDashboardPath(user))}
+            onAuthenticated={(user) => {
+              const safeReturnTo = sanitizeReturnPath(searchParams.get("returnTo"));
+              router.push(safeReturnTo || getUserDashboardPath(user) || config.dashboardRoute);
+            }}
           />
 
           {["ambassador", "admin"].includes(activeRole) && (

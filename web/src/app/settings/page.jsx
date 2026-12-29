@@ -37,7 +37,6 @@ import {
   POPULAR_INTERESTS,
 } from "@/config/academicOptions";
 import ProfileImageEditor from "@/components/ProfileImageEditor";
-import { detectHumanFaceInImageUrl } from "@/lib/faceDetection";
 import ResumeManager from "@/components/ResumeManager";
 import {
   authService,
@@ -351,9 +350,6 @@ export default function SettingsPage() {
 
   const hasStudentPhone = Boolean(String(profile.phoneNumber || "").trim());
   const hasStudentResume = Boolean(String(profile.resumeUrl || "").trim());
-  const hasStudentPhoto =
-    Boolean(String(profile.profileIcon || "").trim()) &&
-    authUser?.profilePhotoFaceVerified !== false;
   const liveStudentProfile = {
     name: profile.name,
     username: profile.username,
@@ -367,7 +363,6 @@ export default function SettingsPage() {
     graduationYear: Number(profile.gradYear) || 0,
     experienceLevel: profile.experienceLevel,
     profileIcon: profile.profileIcon,
-    profilePhotoFaceVerified: authUser?.profilePhotoFaceVerified,
     resumeUrl: profile.resumeUrl,
   };
   const liveStudentCompletion = effectiveRole === "student" ? calculateStudentProfileCompletion(liveStudentProfile) : 100;
@@ -508,7 +503,6 @@ export default function SettingsPage() {
               }
             : {
                 profileIcon: avatarUrl,
-                profilePhotoFaceVerified: true,
                 ...(fileId ? { profileIconFileId: fileId } : {}),
                 ...completionUpdate,
               }
@@ -530,46 +524,6 @@ export default function SettingsPage() {
       if (avatarInput.current) avatarInput.current.value = "";
     }
   };
-
-  useEffect(() => {
-    const needsGoogleFaceCheck =
-      authUser?.profilePhotoFaceVerified === false ||
-      (/googleusercontent\.com/i.test(String(profile.profileIcon || "")) &&
-        authUser?.profilePhotoFaceVerified !== true);
-    if (
-      effectiveRole !== "student" ||
-      !authUser ||
-      !needsGoogleFaceCheck ||
-      !profile.profileIcon
-    ) {
-      return;
-    }
-    let active = true;
-    detectHumanFaceInImageUrl(profile.profileIcon).then(async (result) => {
-      if (!active) return;
-      if (result.hasFace) {
-        try {
-          const updated = await authService.updateProfile({ profilePhotoFaceVerified: true });
-          const nextUser = updated?.data || updated;
-          if (active && nextUser) {
-            syncCachedUser({
-              profilePhotoFaceVerified: true,
-              ...(nextUser.completionPercentage !== undefined
-                ? { completionPercentage: nextUser.completionPercentage }
-                : {}),
-            });
-          }
-        } catch {}
-      } else {
-        setAvatarError(
-          "Your Google profile photo does not show a clear human face. Please upload a real photo of yourself to reach 100% profile completion."
-        );
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [effectiveRole, authUser, profile.profileIcon]);
 
   const handleRemoveAvatar = async () => {
     setAvatarError("");
@@ -597,7 +551,6 @@ export default function SettingsPage() {
           : {
               profileIcon: null,
               profileIconFileId: null,
-              profilePhotoFaceVerified: false,
               ...completionUpdate,
             }
       );
@@ -1104,15 +1057,8 @@ export default function SettingsPage() {
                       </p>
                       <p className="text-[11px] text-gray-400 mt-0.5 flex flex-wrap items-center gap-1">
                         <span>JPEG, PNG, WebP or SVG under 5MB</span>
-                        {effectiveRole === "student" && (
-                          <CompletionTag weight={15} completed={hasStudentPhoto} />
-                        )}
+                        {effectiveRole === "student" && <CompletionTag />}
                       </p>
-                      {effectiveRole === "student" && !hasStudentPhoto && (
-                        <p className="text-[11px] font-medium text-amber-700 mt-1">
-                          Upload a clear human profile photo (+15%) to reach 100% profile completion.
-                        </p>
-                      )}
 
                       {avatarError && (
                         <p className="text-xs text-red-600 mt-1 flex items-center gap-1 font-medium">
@@ -1514,7 +1460,7 @@ export default function SettingsPage() {
                         <div>
                           <label htmlFor="settings-student-headline" className="block text-xs font-semibold text-gray-700 mb-1">
                             Professional Headline
-                            <CompletionTag weight={10} completed={Boolean(String(profile.headline || "").trim())} />
+                            <CompletionTag weight={15} completed={Boolean(String(profile.headline || "").trim())} />
                           </label>
                           <input
                             id="settings-student-headline"
@@ -1717,7 +1663,7 @@ export default function SettingsPage() {
                         <div>
                           <label htmlFor="settings-student-experience-level" className="block text-xs font-semibold text-gray-700 mb-1">
                             Experience Level
-                            <CompletionTag weight={5} completed={Boolean(String(profile.experienceLevel || "").trim())} />
+                            <CompletionTag weight={10} completed={Boolean(String(profile.experienceLevel || "").trim())} />
                           </label>
                           <select
                             id="settings-student-experience-level"
@@ -1816,7 +1762,7 @@ export default function SettingsPage() {
                         <div>
                           <h3 className="text-sm font-bold text-gray-900">
                             Resume
-                            <CompletionTag weight={15} completed={hasStudentResume} />
+                            <CompletionTag weight={20} completed={hasStudentResume} />
                           </h3>
                           <p className="text-xs text-gray-500 mt-1">
                             Upload a PDF resume (.pdf) up to 5 MB.

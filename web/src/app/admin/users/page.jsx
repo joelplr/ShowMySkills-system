@@ -299,7 +299,6 @@ function AdminUsersContent() {
     emailVerified: Boolean(u.emailVerified),
     collegeIdVerified: Boolean(u.collegeIdVerified),
     graduationYearVerified: Boolean(u.graduationYearVerified),
-    profilePhotoFaceVerified: u.profilePhotoFaceVerified !== false,
     companyName: u.companyProfile?.companyName || "",
     companyTagline: u.companyProfile?.tagline || "",
     companyIndustry: u.companyProfile?.industryType || "",
@@ -365,7 +364,6 @@ function AdminUsersContent() {
         emailVerified: detailForm.emailVerified,
         collegeIdVerified: detailForm.collegeIdVerified,
         graduationYearVerified: detailForm.graduationYearVerified,
-        profilePhotoFaceVerified: detailForm.profilePhotoFaceVerified,
       };
       if (userRole === "company") {
         payload.companyProfile = {
@@ -1090,11 +1088,6 @@ function AdminUsersContent() {
                           {typeof detailModalUser.completionPercentage === "number"
                             ? ` · Profile ${detailModalUser.completionPercentage}% complete`
                             : ""}
-                          {!detailModalUser.profileIcon
-                            ? " · No profile photo"
-                            : detailModalUser.profilePhotoFaceVerified === false
-                            ? " · Unverified profile photo"
-                            : ""}
                         </p>
                       )}
                       {typeof detailModalUser.completionPercentage === "number" &&
@@ -1444,15 +1437,6 @@ function AdminUsersContent() {
                                 className="rounded border-gray-300 text-[#4B9C93]"
                               />
                               <span className="font-semibold text-gray-700">Lock Graduation Year</span>
-                            </label>
-                            <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={detailForm.profilePhotoFaceVerified}
-                                onChange={(e) => setDetailForm((f) => ({ ...f, profilePhotoFaceVerified: e.target.checked }))}
-                                className="rounded border-gray-300 text-[#4B9C93]"
-                              />
-                              <span className="font-semibold text-gray-700">Profile Photo Verified</span>
                             </label>
                           </div>
                         </div>
