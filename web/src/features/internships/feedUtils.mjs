@@ -284,7 +284,13 @@ export function deriveStudentEligibilityFromUser(user, referenceDate = new Date(
   let blockCode = null;
   let blockMessage = "";
 
-  if (!isApproved) {
+  if (!profileComplete) {
+    const preview = missingFields.slice(0, 4).join(", ");
+    const suffix = missingFields.length > 4 ? ", and more" : "";
+    const missingText = preview ? ` Missing: ${preview}${suffix}.` : "";
+    blockCode = "PROFILE_INCOMPLETE";
+    blockMessage = `Complete your student profile to 100% in Settings to unlock applying and chat (currently ${completionPercentage}%).${missingText}`;
+  } else if (!isApproved) {
     blockCode = "VERIFICATION_REQUIRED";
     blockMessage =
       verificationStatus === "pending"
@@ -294,12 +300,6 @@ export function deriveStudentEligibilityFromUser(user, referenceDate = new Date(
         : verificationStatus === "on_hold"
         ? "Your student ID card verification is currently on hold. Review the Verification Centre before applying."
         : "Verify your student ID card before submitting internship applications. You can still save internships and view details.";
-  } else if (!profileComplete) {
-    const preview = missingFields.slice(0, 4).join(", ");
-    const suffix = missingFields.length > 4 ? ", and more" : "";
-    const missingText = preview ? ` Missing: ${preview}${suffix}.` : "";
-    blockCode = "PROFILE_INCOMPLETE";
-    blockMessage = `Complete your student profile to 100% in Settings to unlock applying and chat (currently ${completionPercentage}%).${missingText}`;
   }
 
   return {
@@ -311,7 +311,8 @@ export function deriveStudentEligibilityFromUser(user, referenceDate = new Date(
     canOpenDetails: true,
     canSaveInternships: true,
     canViewSavedInternships: true,
-    canUseChats: isApproved && profileComplete,
+    // Preserve existing chat access rule (requires 100% profile completion).
+    canUseChats: profileComplete,
     canApply,
     canSwipeDiscover: true,
     blockCode,

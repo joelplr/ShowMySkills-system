@@ -106,10 +106,10 @@ function LoginFormContent() {
     try {
       const res = await authService.login(normalizedEmail, submittedPassword, activeRole);
       maybeQueueStudentVerificationReminder(res?.data);
+      const targetRoute = getUserDashboardPath(res?.data) || config.dashboardRoute;
       const safeReturnTo = sanitizeReturnPath(searchParams.get("returnTo"));
-      const targetRoute = safeReturnTo || getUserDashboardPath(res?.data) || config.dashboardRoute;
       const apply = searchParams.get("apply");
-      router.push(activeRole === "student" && ["admin","ambassador"].includes(apply) ? "/signup?role=" + apply : targetRoute);
+      router.push(activeRole === "student" && ["admin","ambassador"].includes(apply) ? "/signup?role=" + apply : (safeReturnTo || targetRoute));
     } catch (err) {
       // Keep browser/network details out of the user-facing form. They are
       // still useful to developers while diagnosing a failed request.

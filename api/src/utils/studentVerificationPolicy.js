@@ -231,15 +231,15 @@ export function evaluateStudentEligibility(
   let blockCode = null;
   let blockMessage = '';
 
-  if (!isVerified) {
-    blockCode = 'VERIFICATION_REQUIRED';
-    blockMessage = buildVerificationReminderMessage('VERIFICATION_REQUIRED', verificationStatus);
-  } else if (!profileComplete) {
+  if (!profileComplete) {
     const preview = missingProfileFields.slice(0, 4).join(', ');
     const suffix = missingProfileFields.length > 4 ? ', and more' : '';
     const missingText = preview ? ` Missing: ${preview}${suffix}.` : '';
     blockCode = 'PROFILE_INCOMPLETE';
     blockMessage = `Complete your student profile to 100% in Settings to unlock applying and chat (currently ${completionPercentage}%).${missingText}`;
+  } else if (!isVerified) {
+    blockCode = 'VERIFICATION_REQUIRED';
+    blockMessage = buildVerificationReminderMessage('VERIFICATION_REQUIRED', verificationStatus);
   }
 
   return {
@@ -257,7 +257,8 @@ export function evaluateStudentEligibility(
     canOpenDetails: true,
     canSaveInternships: true,
     canViewSavedInternships: true,
-    canUseChats: isVerified && profileComplete,
+    // Preserve existing chat access rule (requires 100% profile completion).
+    canUseChats: profileComplete,
     canApply,
     canSwipeDiscover: true,
     canUseRestrictedStudentFeatures: canApply,
