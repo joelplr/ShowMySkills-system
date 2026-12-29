@@ -75,6 +75,9 @@ export const tokenStorage = {
 };
 
 let refreshPromise = null;
+let currentUserPromise = null;
+let currentUserPromiseToken = null;
+let currentUserPromiseThrowOnError = null;
 
 function clearAuthenticationState() {
   tokenStorage.clearTokens();
@@ -233,6 +236,10 @@ export async function apiRequest(endpoint, method = "GET", body = null, customHe
       );
       err.status = res.status;
       err.data = errorData;
+      const retryAfter = res.headers?.get?.("Retry-After");
+      if (retryAfter) {
+        err.retryAfter = retryAfter;
+      }
       throw err;
     }
 
@@ -421,11 +428,32 @@ export const authService = {
   },
 
   getCurrentUser: async ({ throwOnError = false } = {}) => {
-    if (throwOnError) {
-      const json = await apiRequest("/auth/me", "GET");
-      return json?.data !== undefined ? json.data : json;
+    const token = tokenStorage.getAccessToken();
+    const shouldThrow = Boolean(throwOnError);
+    if (
+      currentUserPromise &&
+      currentUserPromiseToken === token &&
+      currentUserPromiseThrowOnError === shouldThrow
+    ) {
+      return currentUserPromise;
     }
-    return apiFetchWithFallback("/auth/me", "GET", null, null);
+    const request = (
+      shouldThrow
+        ? apiRequest("/auth/me", "GET").then((json) =>
+            json?.data !== undefined ? json.data : json
+          )
+        : apiFetchWithFallback("/auth/me", "GET", null, null)
+    ).finally(() => {
+      if (currentUserPromise === request) {
+        currentUserPromise = null;
+        currentUserPromiseToken = null;
+        currentUserPromiseThrowOnError = null;
+      }
+    });
+    currentUserPromise = request;
+    currentUserPromiseToken = token;
+    currentUserPromiseThrowOnError = shouldThrow;
+    return request;
   },
 
   updateCurrentUser: async (profileData) => {

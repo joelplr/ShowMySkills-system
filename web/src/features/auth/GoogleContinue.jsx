@@ -26,7 +26,14 @@ export default function GoogleContinue({ role, disabled, onAuthenticated }) {
       if (!active.current) return;
       onAuthenticated(data);
     } catch (err) {
-      if (active.current) setError(err.message || "Google sign-in could not be completed.");
+      if (!active.current) return;
+      const status = err?.status || err?.data?.statusCode;
+      const lowerMsg = String(err?.data?.message || err?.message || "").toLowerCase();
+      if (status === 429 || lowerMsg.includes("too many") || lowerMsg.includes("rate limit")) {
+        setError("Too many sign-in attempts right now. Please wait a moment and try again.");
+      } else {
+        setError(err?.message || "Google sign-in could not be completed.");
+      }
     } finally {
       busy.current = false;
       if (active.current) setPending(false);
