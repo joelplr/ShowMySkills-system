@@ -25,6 +25,7 @@ import {
   uploadService,
 } from "@/services/apiClient";
 import { evaluateStudentApplicationRequirements } from "@/features/profile/profileUtils.mjs";
+import { buildVerificationUrlWithReturn } from "@/features/verification/verificationUtils.mjs";
 import {
   applyReplacementResumeToBasicDetails,
   getApplicationSteps,
@@ -225,6 +226,13 @@ export default function StudentApplicationPortal({
     setStep("review");
   };
 
+  const targetInternshipId = internship?._id || internship?.id;
+  const verificationHref = buildVerificationUrlWithReturn(
+    targetInternshipId
+      ? `/internships/details?id=${encodeURIComponent(targetInternshipId)}&apply=1`
+      : "/internships"
+  );
+
   const handleSubmitApplication = async () => {
     if (applicationGateError) {
       setSubmitError(applicationGateError.message);
@@ -256,6 +264,27 @@ export default function StudentApplicationPortal({
         onSubmitted(created);
       }
     } catch (err) {
+      const errCode = err?.data?.code;
+      if (
+        err?.status === 403 &&
+        ["VERIFICATION_REQUIRED", "GRADUATION_EXPIRED", "PROFILE_INCOMPLETE"].includes(errCode)
+      ) {
+        const reqs = err?.data?.data?.requirements || {};
+        setApplicationGateError({
+          canApply: false,
+          code: errCode,
+          graduationExpired: errCode === "GRADUATION_EXPIRED",
+          verificationApproved: Boolean(reqs.verificationApproved),
+          verificationStatus: reqs.verificationStatus || "not_submitted",
+          profileComplete: Boolean(reqs.profileComplete),
+          completionPercentage: Number(reqs.completionPercentage ?? 0),
+          missingFields: Array.isArray(reqs.missingProfileFields)
+            ? reqs.missingProfileFields
+            : [],
+          message: err?.message || "Complete student ID verification before applying.",
+        });
+        return;
+      }
       setSubmitError(err?.message || "Failed to submit application. Please try again.");
     } finally {
       setSubmitting(false);
@@ -398,14 +427,22 @@ export default function StudentApplicationPortal({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                {!applicationGateError.verificationApproved && (
+                {applicationGateError.graduationExpired ? (
                   <Link
-                    href="/verification"
+                    href="/help"
+                    className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+                  >
+                    Contact Support
+                  </Link>
+                ) : !applicationGateError.verificationApproved ? (
+                  <Link
+                    href={verificationHref}
+                    data-testid="portal-gate-verification-link"
                     className="px-4 py-2 rounded-xl bg-[#4B9C93] text-white text-xs font-bold hover:bg-[#3d867e]"
                   >
                     Verify Student Profile
                   </Link>
-                )}
+                ) : null}
                 {!applicationGateError.profileComplete && (
                   <Link
                     href="/settings"

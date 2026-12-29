@@ -3,6 +3,7 @@ import {
   calculateStudentProfileCompletion,
   getMissingStudentProfileFields,
 } from "../profile/profileUtils.mjs";
+import { buildLoginUrlWithReturn } from "./guestDecisions.mjs";
 
 export function getDiscoveryViewState({
   loading,
@@ -145,15 +146,19 @@ export function requiresGuestLogin(accessToken) {
   return !String(accessToken || "").trim();
 }
 
-export function getGuestLoginBannerContent(action) {
+export function getGuestLoginBannerContent(action, options = {}) {
   const normalized = String(action || "").trim().toLowerCase();
+  const loginPath = options?.returnTo
+    ? buildLoginUrlWithReturn(options.returnTo, GUEST_LOGIN_PATH)
+    : GUEST_LOGIN_PATH;
+
   if (normalized === "accept" || normalized === "accepted" || normalized === "right") {
     return {
       action: "accepted",
       title: "Log in required to accept internships",
       message: "Sign in to your account to express interest and start applying to roles.",
       ctaLabel: "Log in",
-      loginPath: GUEST_LOGIN_PATH,
+      loginPath,
     };
   }
   if (normalized === "skip" || normalized === "rejected" || normalized === "left") {
@@ -162,7 +167,7 @@ export function getGuestLoginBannerContent(action) {
       title: "Log in required to skip internships",
       message: "Sign in so your skipped roles are remembered across your discovery feed.",
       ctaLabel: "Log in",
-      loginPath: GUEST_LOGIN_PATH,
+      loginPath,
     };
   }
   if (
@@ -176,23 +181,37 @@ export function getGuestLoginBannerContent(action) {
       title: "Log in required to save internships",
       message: "Sign in to bookmark internships and access your saved list anytime.",
       ctaLabel: "Log in",
-      loginPath: GUEST_LOGIN_PATH,
+      loginPath,
+    };
+  }
+  if (normalized === "details" || normalized === "view") {
+    return {
+      action: "details",
+      title: "Log in required to view internship details",
+      message: "Sign in to read full internship details and apply when you're ready.",
+      ctaLabel: "Log in",
+      loginPath,
     };
   }
   return {
     action: normalized || "action",
     title: "Log in required to continue",
-    message: "Sign in to accept, skip, or save internships on ShowMySkills.",
+    message: "Sign in to save internships or view full details on ShowMySkills.",
     ctaLabel: "Log in",
-    loginPath: GUEST_LOGIN_PATH,
+    loginPath,
   };
 }
 
-export function resolveGuestActionAttempt({ accessToken, action, onRequireLogin } = {}) {
+export function resolveGuestActionAttempt({
+  accessToken,
+  action,
+  returnTo,
+  onRequireLogin,
+} = {}) {
   if (!requiresGuestLogin(accessToken)) {
     return { blocked: false, prompt: null };
   }
-  const prompt = getGuestLoginBannerContent(action);
+  const prompt = getGuestLoginBannerContent(action, { returnTo });
   if (typeof onRequireLogin === "function") {
     onRequireLogin(prompt);
   }
@@ -260,43 +279,45 @@ export function deriveStudentEligibilityFromUser(user, referenceDate = new Date(
     : 100;
   const missingFields = hasProfileDetails ? getMissingStudentProfileFields(user) : [];
   const profileComplete = completionPercentage >= 100 && missingFields.length === 0;
+  const canApply = isApproved && profileComplete;
 
-  if (isApproved && !profileComplete) {
+  let blockCode = null;
+  let blockMessage = "";
+
+  if (!profileComplete) {
     const preview = missingFields.slice(0, 4).join(", ");
     const suffix = missingFields.length > 4 ? ", and more" : "";
     const missingText = preview ? ` Missing: ${preview}${suffix}.` : "";
-    return {
-      role: "student",
-      verificationStatus,
-      isVerified: true,
-      graduationExpired: false,
-      canOpenDetails: false,
-      canSaveInternships: false,
-      canViewSavedInternships: false,
-      canUseChats: false,
-      canSwipeDiscover: true,
-      blockCode: "PROFILE_INCOMPLETE",
-      discoveryBlockCode: "PROFILE_INCOMPLETE",
-      blockMessage: `Complete your student profile to 100% in Settings to unlock full internship details, applying, and chat (currently ${completionPercentage}%).${missingText}`,
-    };
+    blockCode = "PROFILE_INCOMPLETE";
+    blockMessage = `Complete your student profile to 100% in Settings to unlock applying and chat (currently ${completionPercentage}%).${missingText}`;
+  } else if (!isApproved) {
+    blockCode = "VERIFICATION_REQUIRED";
+    blockMessage =
+      verificationStatus === "pending"
+        ? "Your student ID card verification is pending admin approval. You can save internships and view details now, and apply once it is approved."
+        : verificationStatus === "rejected"
+        ? "Your student ID card verification was rejected or needs changes. Resubmit your ID card before applying."
+        : verificationStatus === "on_hold"
+        ? "Your student ID card verification is currently on hold. Review the Verification Centre before applying."
+        : "Verify your student ID card before submitting internship applications. You can still save internships and view details.";
   }
-
-  const canOpenDetails = isApproved;
-  const canSwipeDiscover = true;
 
   return {
     role: "student",
     verificationStatus,
     isVerified: isApproved,
     graduationExpired: false,
-    canOpenDetails,
-    canSaveInternships: isApproved,
-    canViewSavedInternships: isApproved,
-    canUseChats: isApproved,
-    canSwipeDiscover,
-    blockCode: isApproved ? null : "VERIFICATION_REQUIRED",
+    // Signed-in students can view details and save/unsave regardless of ID-card approval.
+    canOpenDetails: true,
+    canSaveInternships: true,
+    canViewSavedInternships: true,
+    // Preserve existing chat access rule (requires 100% profile completion).
+    canUseChats: profileComplete,
+    canApply,
+    canSwipeDiscover: true,
+    blockCode,
     discoveryBlockCode: null,
-    blockMessage: VERIFICATION_REMINDER_DESCRIPTION,
+    blockMessage,
   };
 }
 
@@ -322,38 +343,43 @@ export function resolveStudentActionGate({ eligibility, action } = {}) {
     };
   }
 
-  if (normalized === "details" || normalized === "view") {
-    if (!eligibility.canOpenDetails) {
-      return {
-        blocked: true,
-        banner: {
-          code: eligibility.blockCode || "VERIFICATION_REQUIRED",
-          title: "Student Verification Needed",
-          message: VERIFICATION_REMINDER_DESCRIPTION,
-          ctaLabel: "Verify Profile",
-          href: "/verification",
-        },
-      };
-    }
+  // Signed-in students can view internship details and save/unsave without ID-card approval.
+  if (
+    normalized === "details" ||
+    normalized === "view" ||
+    normalized === "saved" ||
+    normalized === "save" ||
+    normalized === "unsaved" ||
+    normalized === "unsave"
+  ) {
     return { blocked: false, banner: null };
   }
 
-  if (normalized === "saved" || normalized === "save") {
-    if (!eligibility.canSaveInternships) {
+  if (normalized === "apply") {
+    if (!eligibility.isVerified || eligibility.verificationStatus !== "approved") {
       return {
         blocked: true,
         banner: {
           code: "VERIFICATION_REQUIRED",
-          title: "Verification required to save internships",
-          message:
-            eligibility.blockMessage ||
-            "Complete and get approved for student ID verification before saving internships.",
-          ctaLabel: "Verify Profile",
+          title: "Student ID Verification Required",
+          message: eligibility.blockMessage || VERIFICATION_REMINDER_DESCRIPTION,
+          ctaLabel: "Verify Student ID",
           href: "/verification",
         },
       };
     }
-    return { blocked: false, banner: null };
+    if (eligibility.canApply === false) {
+      return {
+        blocked: true,
+        banner: {
+          code: eligibility.blockCode || "PROFILE_INCOMPLETE",
+          title: "Complete Your Profile Before Applying",
+          message: eligibility.blockMessage,
+          ctaLabel: "Complete Profile",
+          href: "/settings",
+        },
+      };
+    }
   }
 
   if (

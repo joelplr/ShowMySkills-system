@@ -658,6 +658,12 @@ export const internshipService = {
   },
 };
 
+export const internshipActionService = {
+  syncGuestDecisions: async (decisions) => {
+    return apiRequest("/internship-actions/sync-guest-decisions", "POST", { decisions });
+  },
+};
+
 export const companyService = {
   getByHandle: async (handle) => {
     const clean = encodeURIComponent(String(handle || "").trim().replace(/^@+/, ""));

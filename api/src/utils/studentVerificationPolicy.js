@@ -88,9 +88,9 @@ export function buildVerificationReminderMessage(blockCode, status = 'not_submit
     return 'Your student verification request requires changes or resubmission before using this feature.';
   }
   if (status === 'pending') {
-    return 'Approved student verification is required before saving internships, applying, or opening internship details.';
+    return 'Your student ID card verification is pending admin approval. You can save internships and view details now, and apply once it is approved.';
   }
-  return 'Verify your student profile with your college ID to unlock internship details, saving, and unlimited discovery actions.';
+  return 'Verify your student ID card before submitting internship applications. You can still save internships and view details while unverified.';
 }
 
 export const STUDENT_ELIGIBILITY_USER_SELECT =
@@ -226,33 +226,20 @@ export function evaluateStudentEligibility(
     : [];
   const profileComplete = completionPercentage >= 100 && missingProfileFields.length === 0;
   const isVerified = verificationStatus === 'approved';
+  const canApply = isVerified && profileComplete;
+
+  let blockCode = null;
+  let blockMessage = '';
 
   if (!profileComplete) {
     const preview = missingProfileFields.slice(0, 4).join(', ');
     const suffix = missingProfileFields.length > 4 ? ', and more' : '';
     const missingText = preview ? ` Missing: ${preview}${suffix}.` : '';
-    return {
-      authenticated: true,
-      role: 'student',
-      verificationStatus,
-      isVerified,
-      graduationYear,
-      graduationYearVerified,
-      graduationExpired: false,
-      pendingActionCount: effectivePendingActions,
-      remainingPendingActions: PENDING_DISCOVERY_ACTION_LIMIT,
-      canBrowseListings: true,
-      canOpenDetails: false,
-      canSaveInternships: false,
-      canViewSavedInternships: false,
-      canUseChats: false,
-      canApply: false,
-      canSwipeDiscover: true,
-      canUseRestrictedStudentFeatures: false,
-      blockCode: 'PROFILE_INCOMPLETE',
-      discoveryBlockCode: 'PROFILE_INCOMPLETE',
-      blockMessage: `Complete your student profile to 100% in Settings to unlock full internship details, applying, and chat (currently ${completionPercentage}%).${missingText}`,
-    };
+    blockCode = 'PROFILE_INCOMPLETE';
+    blockMessage = `Complete your student profile to 100% in Settings to unlock applying and chat (currently ${completionPercentage}%).${missingText}`;
+  } else if (!isVerified) {
+    blockCode = 'VERIFICATION_REQUIRED';
+    blockMessage = buildVerificationReminderMessage('VERIFICATION_REQUIRED', verificationStatus);
   }
 
   return {
@@ -266,23 +253,26 @@ export function evaluateStudentEligibility(
     pendingActionCount: effectivePendingActions,
     remainingPendingActions: PENDING_DISCOVERY_ACTION_LIMIT,
     canBrowseListings: true,
+    // Signed-in students can view details and save/unsave regardless of ID-card approval.
     canOpenDetails: true,
     canSaveInternships: true,
     canViewSavedInternships: true,
-    canUseChats: true,
-    canApply: true,
+    // Preserve existing chat access rule (requires 100% profile completion).
+    canUseChats: profileComplete,
+    canApply,
     canSwipeDiscover: true,
-    canUseRestrictedStudentFeatures: true,
-    blockCode: null,
+    canUseRestrictedStudentFeatures: canApply,
+    blockCode,
     discoveryBlockCode: null,
-    blockMessage: '',
+    blockMessage,
   };
 }
 
 /**
  * Enforce application submission prerequisites for students:
  * 1) non-expired graduation year (when recorded)
- * 2) 100% profile completion (student ID verification is optional, used for the Verified badge).
+ * 2) approved student ID-card verification (server-authoritative)
+ * 3) 100% profile completion.
  */
 export function evaluateStudentApplicationGate(
   user,
@@ -335,7 +325,30 @@ export function evaluateStudentApplicationGate(
   let code = null;
   let message = '';
 
-  if (!profileComplete) {
+  if (!verificationApproved && !profileComplete) {
+    canApply = false;
+    code = 'VERIFICATION_REQUIRED';
+    const previewMissing = missingProfileFields.slice(0, 4).join(', ');
+    const moreSuffix = missingProfileFields.length > 4 ? ', and more' : '';
+    const missingDetail = previewMissing ? ` Missing: ${previewMissing}${moreSuffix}.` : '';
+    message = `Your student ID card verification must be approved and your profile must be 100% complete before applying (currently ${completionPercentage}%).${missingDetail}`;
+  } else if (!verificationApproved) {
+    canApply = false;
+    code = 'VERIFICATION_REQUIRED';
+    if (eligibility.verificationStatus === 'pending') {
+      message =
+        'Your student ID card verification must be approved before applying. Your request is currently pending admin approval.';
+    } else if (eligibility.verificationStatus === 'rejected') {
+      message =
+        'Your student ID card verification was rejected or needs changes. Resubmit your student ID card in the Verification Centre before applying.';
+    } else if (eligibility.verificationStatus === 'on_hold') {
+      message =
+        'Your student ID card verification is currently on hold. Update your request in the Verification Centre before applying.';
+    } else {
+      message =
+        'Your student ID card verification must be approved before applying. Upload your student ID card in the Verification Centre.';
+    }
+  } else if (!profileComplete) {
     canApply = false;
     code = 'PROFILE_INCOMPLETE';
     const previewMissing = missingProfileFields.slice(0, 4).join(', ');
