@@ -3,6 +3,7 @@ import { authMiddleware } from '../middleware/authMiddleware.js';
 import {
   updateInternshipAction,
   getMyInternshipActions,
+  syncGuestInternshipDecisions,
 } from '../controllers/internshipActionController.js';
 
 const router = express.Router();
@@ -67,6 +68,27 @@ router.use((req, res, next) => {
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.get('/my-actions', getMyInternshipActions);
+
+/**
+ * @openapi
+ * /api/internship-actions/sync-guest-decisions:
+ *   post:
+ *     summary: Idempotently import guest accept/skip decisions into the signed-in student's history
+ *     security:
+ *       - bearerAuth: []
+ *     tags:
+ *       - Internship Actions
+ *     responses:
+ *       200:
+ *         description: Guest decisions synced without duplicating existing actions or creating applications
+ *       400:
+ *         description: Invalid payload or batch size exceeded
+ *       401:
+ *         description: Unauthorized - Valid JWT Bearer token required
+ *       403:
+ *         description: Forbidden - Student access required or graduation eligibility expired
+ */
+router.post('/sync-guest-decisions', syncGuestInternshipDecisions);
 
 /**
  * @openapi
