@@ -1460,7 +1460,7 @@ export default function SettingsPage() {
                         <div>
                           <label htmlFor="settings-student-headline" className="block text-xs font-semibold text-gray-700 mb-1">
                             Professional Headline
-                            <CompletionTag weight={10} completed={Boolean(String(profile.headline || "").trim())} />
+                            <CompletionTag weight={15} completed={Boolean(String(profile.headline || "").trim())} />
                           </label>
                           <input
                             id="settings-student-headline"
@@ -1663,7 +1663,7 @@ export default function SettingsPage() {
                         <div>
                           <label htmlFor="settings-student-experience-level" className="block text-xs font-semibold text-gray-700 mb-1">
                             Experience Level
-                            <CompletionTag weight={5} completed={Boolean(String(profile.experienceLevel || "").trim())} />
+                            <CompletionTag weight={10} completed={Boolean(String(profile.experienceLevel || "").trim())} />
                           </label>
                           <select
                             id="settings-student-experience-level"
@@ -1762,7 +1762,7 @@ export default function SettingsPage() {
                         <div>
                           <h3 className="text-sm font-bold text-gray-900">
                             Resume
-                            <CompletionTag weight={15} completed={hasStudentResume} />
+                            <CompletionTag weight={20} completed={hasStudentResume} />
                           </h3>
                           <p className="text-xs text-gray-500 mt-1">
                             Upload a PDF resume (.pdf) up to 5 MB.

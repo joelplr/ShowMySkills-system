@@ -1,7 +1,7 @@
 export const profileSetupConfig = {
   student: {
     title: "Student Profile Setup",
-    avatarLabel: "Profile photo (Required · +15%)",
+    avatarLabel: "Profile photo (Optional)",
     sections: [
       {
         id: "about",
@@ -9,7 +9,7 @@ export const profileSetupConfig = {
         step: 1,
         fields: [
           { name: "fullName", label: "Full Name (Required · +10%)", placeholder: "e.g. Asma Naureen" },
-          { name: "headline", label: "Headline (Required · +10%)", placeholder: "e.g. Frontend Developer | React & Next.js" },
+          { name: "headline", label: "Headline (Required · +15%)", placeholder: "e.g. Frontend Developer | React & Next.js" },
           { name: "bio", label: "Bio (Optional)", type: "textarea", placeholder: "Describe about yourself", fullWidth: true },
           { name: "email", label: "Email Address (Required · +5%)", type: "email", placeholder: "you@university.edu" },
           { name: "phone", label: "Phone Number (Required · +5%)", type: "tel", placeholder: "+1 (555) 000-0000" },
@@ -18,7 +18,7 @@ export const profileSetupConfig = {
           { name: "location", label: "Location (Required · +5%)", placeholder: "City, State" },
           {
             name: "experienceLevel",
-            label: "Experience Level (Required · +5%)",
+            label: "Experience Level (Required · +10%)",
             type: "select",
             options: [
               "Student",
@@ -112,7 +112,7 @@ export const profileSetupConfig = {
         title: "Resume & Portfolio",
         step: 2,
         fields: [
-          { name: "resumeFile", label: "Resume (.pdf · Required · +15%)", type: "file", accept: ".pdf,.doc,.docx" },
+          { name: "resumeFile", label: "Resume (.pdf · Required · +20%)", type: "file", accept: ".pdf,.doc,.docx" },
           { name: "portfolioUrl", label: "Portfolio (Optional)", type: "url", placeholder: "Paste your portfolio link here" },
         ],
       },
