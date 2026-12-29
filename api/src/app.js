@@ -12,6 +12,7 @@ import {
   noSqlSanitizer,
   xssSanitizer,
   hppProtection,
+  parseTrustProxyEnv,
 } from './middleware/security.js';
 
 import authRoutes from './routes/authRoutes.js';
@@ -43,8 +44,8 @@ import { runDatabaseBackup } from './services/backupService.js';
 
 const app = express();
 
-// Trust reverse proxy (e.g., Nginx, AWS ALB/EC2) for accurate client IP in rate limiting
-app.set('trust proxy', 1);
+// Trust reverse proxy (e.g., Nginx, AWS ALB/EC2; set TRUST_PROXY=2 behind Cloudflare + Nginx)
+app.set('trust proxy', parseTrustProxyEnv(process.env.TRUST_PROXY));
 
 // ──── Security Layer 1: HTTP Headers & CORS ────
 app.use(helmetSecurity);

@@ -75,6 +75,8 @@ export const tokenStorage = {
 };
 
 let refreshPromise = null;
+let currentUserPromise = null;
+let currentUserPromiseToken = null;
 
 function clearAuthenticationState() {
   tokenStorage.clearTokens();
@@ -233,6 +235,10 @@ export async function apiRequest(endpoint, method = "GET", body = null, customHe
       );
       err.status = res.status;
       err.data = errorData;
+      const retryAfter = res.headers?.get?.("Retry-After");
+      if (retryAfter) {
+        err.retryAfter = retryAfter;
+      }
       throw err;
     }
 
@@ -421,7 +427,19 @@ export const authService = {
   },
 
   getCurrentUser: async () => {
-    return apiFetchWithFallback("/auth/me", "GET", null, null);
+    const token = tokenStorage.getAccessToken();
+    if (currentUserPromise && currentUserPromiseToken === token) {
+      return currentUserPromise;
+    }
+    const request = apiFetchWithFallback("/auth/me", "GET", null, null).finally(() => {
+      if (currentUserPromise === request) {
+        currentUserPromise = null;
+        currentUserPromiseToken = null;
+      }
+    });
+    currentUserPromise = request;
+    currentUserPromiseToken = token;
+    return request;
   },
 
   updateCurrentUser: async (profileData) => {
