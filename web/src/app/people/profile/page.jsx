@@ -158,6 +158,7 @@ function PublicPortfolio() {
                             title="Verified"
                           />
                         )}
+                        <StudentRoleTag tag={profile.role} size="sm" />
                       </div>
                       {profile.headline && <p className="text-xs sm:text-sm text-gray-600 mt-0.5 break-words">{profile.headline}</p>}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 mt-1.5">
@@ -168,7 +169,6 @@ function PublicPortfolio() {
                   </div>
                   <div className="flex w-full sm:w-auto flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 sm:self-start pt-2 sm:pt-0 border-t border-gray-100 sm:border-t-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <StudentRoleTag tag={profile.role} size="sm" />
                       {profile.resumeUrl && (
                         <a
                           href={profile.resumeUrl}
