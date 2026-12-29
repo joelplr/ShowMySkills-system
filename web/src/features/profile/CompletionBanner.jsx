@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   getCircularProgressMetrics,
   getCompletionBannerState,
@@ -66,7 +65,6 @@ export default function CompletionBanner({
 
   const ring = getCircularProgressMetrics(displayPercentage, 34);
   const handleComplete = () => triggerCompletionAction(onComplete);
-  const showVerifyAction = !isIdentityVerified;
 
   return (
     <section
@@ -143,25 +141,6 @@ export default function CompletionBanner({
 
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-3 shrink-0">
-        {showVerifyAction && (
-          <Link
-            href="/verification"
-            id="verify-profile-link"
-            data-testid="verify-profile-link"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7F3] border border-[#4B9C93]/30 px-3.5 py-1.5 text-xs font-bold text-[#0D9488] hover:bg-[#d2f2ea] whitespace-nowrap transition-colors"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>
-              {verificationStatus === "pending"
-                ? "Verification pending"
-                : verificationStatus === "on_hold"
-                ? "Verify profile (On Hold)"
-                : verificationStatus === "rejected"
-                ? "Verify profile (Resubmit)"
-                : "Verify profile"}
-            </span>
-          </Link>
-        )}
         {visible && (
           <button
             type="button"

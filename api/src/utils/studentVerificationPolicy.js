@@ -226,7 +226,7 @@ export function evaluateStudentEligibility(
     : [];
   const profileComplete = completionPercentage >= 100 && missingProfileFields.length === 0;
   const isVerified = verificationStatus === 'approved';
-  const canApply = isVerified && profileComplete;
+  const canApply = profileComplete;
 
   let blockCode = null;
   let blockMessage = '';
@@ -237,9 +237,6 @@ export function evaluateStudentEligibility(
     const missingText = preview ? ` Missing: ${preview}${suffix}.` : '';
     blockCode = 'PROFILE_INCOMPLETE';
     blockMessage = `Complete your student profile to 100% in Settings to unlock applying and chat (currently ${completionPercentage}%).${missingText}`;
-  } else if (!isVerified) {
-    blockCode = 'VERIFICATION_REQUIRED';
-    blockMessage = buildVerificationReminderMessage('VERIFICATION_REQUIRED', verificationStatus);
   }
 
   return {
@@ -325,30 +322,7 @@ export function evaluateStudentApplicationGate(
   let code = null;
   let message = '';
 
-  if (!verificationApproved && !profileComplete) {
-    canApply = false;
-    code = 'VERIFICATION_REQUIRED';
-    const previewMissing = missingProfileFields.slice(0, 4).join(', ');
-    const moreSuffix = missingProfileFields.length > 4 ? ', and more' : '';
-    const missingDetail = previewMissing ? ` Missing: ${previewMissing}${moreSuffix}.` : '';
-    message = `Your student ID card verification must be approved and your profile must be 100% complete before applying (currently ${completionPercentage}%).${missingDetail}`;
-  } else if (!verificationApproved) {
-    canApply = false;
-    code = 'VERIFICATION_REQUIRED';
-    if (eligibility.verificationStatus === 'pending') {
-      message =
-        'Your student ID card verification must be approved before applying. Your request is currently pending admin approval.';
-    } else if (eligibility.verificationStatus === 'rejected') {
-      message =
-        'Your student ID card verification was rejected or needs changes. Resubmit your student ID card in the Verification Centre before applying.';
-    } else if (eligibility.verificationStatus === 'on_hold') {
-      message =
-        'Your student ID card verification is currently on hold. Update your request in the Verification Centre before applying.';
-    } else {
-      message =
-        'Your student ID card verification must be approved before applying. Upload your student ID card in the Verification Centre.';
-    }
-  } else if (!profileComplete) {
+  if (!profileComplete) {
     canApply = false;
     code = 'PROFILE_INCOMPLETE';
     const previewMissing = missingProfileFields.slice(0, 4).join(', ');

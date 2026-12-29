@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -19,14 +19,9 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useSidebar } from "@/context/SidebarContext";
-import StudentVerificationReminderModal from "@/components/StudentVerificationReminderModal";
 import { authService, tokenStorage } from "@/services/apiClient";
 import { getUserRole, useAuth } from "@/hooks/useAuth";
-import {
-  LOGIN_VERIFICATION_REMINDER_DURATION_MS,
-  clearLoginVerificationReminderState,
-  consumeLoginVerificationReminder,
-} from "@/features/verification/verificationUtils.mjs";
+import { clearLoginVerificationReminderState } from "@/features/verification/verificationUtils.mjs";
 
 function GitHubStarPill({ count }) {
   return (
@@ -79,17 +74,7 @@ export default function DashboardHeader({
     return () => { active = false; };
   }, []);
   const [planToast, setPlanToast] = useState("");
-  const [showVerifyReminder, setShowVerifyReminder] = useState(false);
-  const verifyTimerRef = useRef(null);
   const { user, authResolved, hasSession } = useAuth();
-
-  const dismissVerifyReminder = useCallback(() => {
-    if (verifyTimerRef.current) {
-      clearTimeout(verifyTimerRef.current);
-      verifyTimerRef.current = null;
-    }
-    setShowVerifyReminder(false);
-  }, []);
 
   const profileRef = useRef(null);
 
@@ -139,26 +124,6 @@ export default function DashboardHeader({
       }
     }
   }, [authResolved, hasSession, pathname]);
-
-  // Show a temporary 3-second verification reminder once after login for unverified students
-  useEffect(() => {
-    if (!authResolved || !hasSession || !user) return;
-    const storage = typeof sessionStorage !== "undefined" ? sessionStorage : null;
-    if (!consumeLoginVerificationReminder(user, storage)) return;
-
-    setShowVerifyReminder(true);
-    verifyTimerRef.current = setTimeout(() => {
-      verifyTimerRef.current = null;
-      setShowVerifyReminder(false);
-    }, LOGIN_VERIFICATION_REMINDER_DURATION_MS);
-
-    return () => {
-      if (verifyTimerRef.current) {
-        clearTimeout(verifyTimerRef.current);
-        verifyTimerRef.current = null;
-      }
-    };
-  }, [authResolved, hasSession, user]);
 
   const routeRole = pathname.startsWith("/company")
     ? "company"
@@ -560,11 +525,6 @@ export default function DashboardHeader({
         </div>
       )}
     </header>
-    <StudentVerificationReminderModal
-      isOpen={showVerifyReminder && role === "student"}
-      onClose={dismissVerifyReminder}
-      onNavigate={dismissVerifyReminder}
-    />
     </>
   );
 }
