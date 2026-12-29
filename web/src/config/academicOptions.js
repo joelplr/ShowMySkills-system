@@ -1,6 +1,6 @@
-import coursesAndBranches from "../data/dropdown/courses_and_branch.json";
-import skillOptions from "../data/dropdown/skill.json";
-import interestOptions from "../data/dropdown/interest.json";
+import coursesAndBranches from "../../data/dropdown/courses_and_branch.json";
+import skillOptions from "../../data/dropdown/skill.json";
+import interestOptions from "../../data/dropdown/interest.json";
 
 export const COURSES_AND_BRANCHES = coursesAndBranches;
 
