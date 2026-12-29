@@ -279,7 +279,7 @@ export function deriveStudentEligibilityFromUser(user, referenceDate = new Date(
     : 100;
   const missingFields = hasProfileDetails ? getMissingStudentProfileFields(user) : [];
   const profileComplete = completionPercentage >= 100 && missingFields.length === 0;
-  const canApply = isApproved && profileComplete;
+  const canApply = profileComplete;
 
   let blockCode = null;
   let blockMessage = "";
@@ -290,16 +290,6 @@ export function deriveStudentEligibilityFromUser(user, referenceDate = new Date(
     const missingText = preview ? ` Missing: ${preview}${suffix}.` : "";
     blockCode = "PROFILE_INCOMPLETE";
     blockMessage = `Complete your student profile to 100% in Settings to unlock applying and chat (currently ${completionPercentage}%).${missingText}`;
-  } else if (!isApproved) {
-    blockCode = "VERIFICATION_REQUIRED";
-    blockMessage =
-      verificationStatus === "pending"
-        ? "Your student ID card verification is pending admin approval. You can save internships and view details now, and apply once it is approved."
-        : verificationStatus === "rejected"
-        ? "Your student ID card verification was rejected or needs changes. Resubmit your ID card before applying."
-        : verificationStatus === "on_hold"
-        ? "Your student ID card verification is currently on hold. Review the Verification Centre before applying."
-        : "Verify your student ID card before submitting internship applications. You can still save internships and view details.";
   }
 
   return {
@@ -356,18 +346,6 @@ export function resolveStudentActionGate({ eligibility, action } = {}) {
   }
 
   if (normalized === "apply") {
-    if (!eligibility.isVerified || eligibility.verificationStatus !== "approved") {
-      return {
-        blocked: true,
-        banner: {
-          code: "VERIFICATION_REQUIRED",
-          title: "Student ID Verification Required",
-          message: eligibility.blockMessage || VERIFICATION_REMINDER_DESCRIPTION,
-          ctaLabel: "Verify Student ID",
-          href: "/verification",
-        },
-      };
-    }
     if (eligibility.canApply === false) {
       return {
         blocked: true,

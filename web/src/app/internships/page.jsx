@@ -23,7 +23,7 @@ import {
   BadgeCheck,
   LogIn,
   ArrowRight,
-  ShieldAlert,
+  UserCheck,
 } from "lucide-react";
 
 import DashboardSidebar from "@/components/DashboardSidebar";
@@ -36,9 +36,11 @@ import {
   apiRequest,
   getApiBaseUrl,
   internshipActionService,
+  internshipService,
   tokenStorage,
 } from "@/services/apiClient";
 import { useAuth } from "@/hooks/useAuth";
+import { calculateStudentProfileCompletion } from "@/features/profile/profileUtils.mjs";
 import { VERIFICATION_REMINDER_DESCRIPTION } from "@/features/verification/reminderModalUtils.mjs";
 import {
   createPageRequestRegistry,
@@ -537,6 +539,22 @@ export default function InternshipsPage() {
   const effectiveStudentEligibility =
     studentEligibility || deriveStudentEligibilityFromUser(authUser);
 
+  const hasFullProfileFields = Boolean(
+    authUser &&
+      ("college" in authUser ||
+        "course" in authUser ||
+        "branch" in authUser ||
+        "headline" in authUser ||
+        "resumeUrl" in authUser)
+  );
+  const rawProfileCompletion = hasFullProfileFields
+    ? calculateStudentProfileCompletion(authUser)
+    : typeof authUser?.completionPercentage === "number"
+    ? authUser.completionPercentage
+    : calculateStudentProfileCompletion(authUser || {});
+  const studentProfileCompletion = Math.max(0, Math.min(100, Math.round(rawProfileCompletion)));
+  const remainingProfileCompletion = Math.max(0, 100 - studentProfileCompletion);
+
   const guardStudentEligibilityAction = (action) => {
     if (!effectiveStudentEligibility) return false;
     const gate = resolveStudentActionGate({
@@ -619,20 +637,14 @@ export default function InternshipsPage() {
     return false;
   };
 
-  // Persist card swipes before removing cards from the current deck.
-  const handleCardSwipe = async (direction) => {
-    if (buttonSwipeDirection || rejectConfirmCard || isRejectingSaved) return;
-
-    const activeCard = filteredCards[0];
-    if (!activeCard) return;
-
+  const performDeckAction = async (activeCard, direction, { animateSwipe = false } = {}) => {
     const actionMap = {
       right: "accepted",
       left: "rejected",
       save: "saved",
     };
     const action = actionMap[direction];
-    if (!action) return;
+    if (!action || !activeCard) return;
 
     if (!tokenStorage.getAccessToken()) {
       if (isGuestDecisionAction(action)) {
@@ -650,37 +662,78 @@ export default function InternshipsPage() {
       guardGuestAction(action, activeCard.id);
       return;
     }
-    if (guardStudentEligibilityAction(action)) return;
 
-    // If student chooses Reject/Skip on an internship that is currently saved, show confirmation dialog
+    const gateAction = direction === "right" ? "apply" : action;
+    if (guardStudentEligibilityAction(gateAction)) return;
+
     if (action === "rejected" && activeCard.isSaved) {
       setRejectConfirmCard(activeCard);
       return;
     }
 
+    if (animateSwipe) {
+      setButtonSwipeDirection(direction);
+    }
+
     try {
-      if (action === "accepted" && activeCard.isApplied) {
-        showToast(`Already applied to ${activeCard.roleTitle}`);
+      if (direction === "right") {
+        if (activeCard.isApplied) {
+          showToast(`Already applied to ${activeCard.roleTitle}`);
+        } else {
+          try {
+            await internshipService.apply(activeCard.id);
+            saveInternshipAction(activeCard.id, "accepted").catch(() => {});
+            showToast(`Applied to ${activeCard.roleTitle}`);
+          } catch (applyErr) {
+            if (applyErr?.status === 409) {
+              showToast(`Already applied to ${activeCard.roleTitle}`);
+            } else if (
+              applyErr?.status === 400 &&
+              /question|answer|screening/i.test(String(applyErr?.message || ""))
+            ) {
+              showToast("Answer the screening questions to complete your application.");
+              router.push(`/internships/details?id=${encodeURIComponent(activeCard.id)}`);
+              return;
+            } else {
+              throw applyErr;
+            }
+          }
+          setAllInternships((prev) =>
+            prev.map((item) =>
+              item.id === activeCard.id ? { ...item, isApplied: true } : item
+            )
+          );
+        }
       } else {
         const actionRes = await saveInternshipAction(activeCard.id, action);
         applyPostActionEligibility(actionRes);
         const messages = {
-          right: `Interested in ${activeCard.roleTitle}`,
           left: `Skipped ${activeCard.roleTitle}`,
           save: `Saved ${activeCard.roleTitle}`,
         };
         showToast(messages[direction]);
       }
 
-      setCards((previousCards) => {
-        const remaining = previousCards.filter((card) => card.id !== activeCard.id);
-        return remaining;
-      });
+      setCards((previousCards) =>
+        previousCards.filter((card) => card.id !== activeCard.id)
+      );
       fetchMyActions();
     } catch (error) {
-      if (handleStudentEligibilityError(error, action)) return;
-      showToast(error.message || "Unable to save internship action.");
+      if (handleStudentEligibilityError(error, gateAction)) return;
+      showToast(error.message || "Unable to complete internship action.");
+    } finally {
+      if (animateSwipe) {
+        setButtonSwipeDirection(null);
+      }
     }
+  };
+
+  // Persist card swipes before removing cards from the current deck.
+  const handleCardSwipe = async (direction) => {
+    if (buttonSwipeDirection || rejectConfirmCard || isRejectingSaved) return;
+    const activeCard = filteredCards[0];
+    if (!activeCard) return;
+    await performDeckAction(activeCard, direction, { animateSwipe: false });
   };
 
   // Persist button actions and keep the existing swipe animation.
@@ -695,67 +748,8 @@ export default function InternshipsPage() {
     ) {
       return;
     }
-
     const activeCard = filteredCards[0];
-    const actionMap = {
-      right: "accepted",
-      left: "rejected",
-      save: "saved",
-    };
-    const action = actionMap[direction];
-    if (!action) return;
-
-    if (!tokenStorage.getAccessToken()) {
-      if (isGuestDecisionAction(action)) {
-        saveGuestDecision(activeCard.id, action);
-        const guestMessages = {
-          right: `Saved interest in ${activeCard.roleTitle} — sign in to sync`,
-          left: `Skipped ${activeCard.roleTitle}`,
-        };
-        showToast(guestMessages[direction] || "Decision saved locally.");
-        setCards((previousCards) =>
-          previousCards.filter((card) => card.id !== activeCard.id)
-        );
-        return;
-      }
-      guardGuestAction(action, activeCard.id);
-      return;
-    }
-    if (guardStudentEligibilityAction(action)) return;
-
-    // If student chooses Reject/Skip on an internship that is currently saved, show confirmation dialog
-    if (action === "rejected" && activeCard.isSaved) {
-      setRejectConfirmCard(activeCard);
-      return;
-    }
-
-    setButtonSwipeDirection(direction);
-
-    try {
-      if (action === "accepted" && activeCard.isApplied) {
-        showToast(`Already applied to ${activeCard.roleTitle}`);
-      } else {
-        const actionRes = await saveInternshipAction(activeCard.id, action);
-        applyPostActionEligibility(actionRes);
-        const messages = {
-          right: `Interested in ${activeCard.roleTitle}`,
-          left: `Skipped ${activeCard.roleTitle}`,
-          save: `Saved ${activeCard.roleTitle}`,
-        };
-        showToast(messages[direction]);
-      }
-
-      setCards((previousCards) => {
-        const remaining = previousCards.filter((card) => card.id !== activeCard.id);
-        return remaining;
-      });
-      fetchMyActions();
-    } catch (error) {
-      if (handleStudentEligibilityError(error, action)) return;
-      showToast(error.message || "Unable to save internship action.");
-    } finally {
-      setButtonSwipeDirection(null);
-    }
+    await performDeckAction(activeCard, direction, { animateSwipe: true });
   };
 
   // Dialog actions for rejecting a saved internship
@@ -859,9 +853,7 @@ export default function InternshipsPage() {
           onClose={() => setStudentAccessBanner(null)}
           onNavigate={() => setStudentAccessBanner(null)}
           title={studentAccessBanner?.title || "Student Verification Needed"}
-          description={studentAccessBanner?.code === "GRADUATION_EXPIRED"
-            ? studentAccessBanner.message
-            : VERIFICATION_REMINDER_DESCRIPTION}
+          description={studentAccessBanner?.message || VERIFICATION_REMINDER_DESCRIPTION}
           ctaLabel={studentAccessBanner?.ctaLabel || "Verify Profile"}
           href={studentAccessBanner?.href || "/verification"}
         />
@@ -988,34 +980,44 @@ export default function InternshipsPage() {
             )}
             {authResolved &&
               authUser?.role === "student" &&
-              effectiveStudentEligibility &&
-              !effectiveStudentEligibility.isVerified &&
+              studentProfileCompletion < 100 &&
               activeTab === "Internships" && (
                 <div
-                  data-testid="unverified-browsing-banner"
+                  data-testid="profile-completion-progress-banner"
                   role="status"
-                  className="mb-3 w-full rounded-2xl border border-amber-200 bg-amber-50/95 px-4 py-3 text-amber-950 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                  className="mb-3 w-full rounded-2xl border border-[#4B9C93]/30 bg-white px-4 py-3 text-slate-900 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                 >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-amber-950">
-                        {effectiveStudentEligibility.graduationExpired
-                          ? "Graduation Eligibility Expired"
-                          : effectiveStudentEligibility.verificationStatus === "pending"
-                          ? "Verification Pending — Browsing Mode"
-                          : "Unverified Account — Browsing Mode"}
-                      </p>
-                      <p className="text-[11px] sm:text-xs text-amber-900 mt-0.5 leading-relaxed">
-                        You can browse, save, and view internship details now. Verify your student ID card to submit applications.
-                      </p>
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <UserCheck className="w-4 h-4 text-[#0F4C45] shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs sm:text-sm font-bold text-slate-900">
+                          Profile Not Completed — {studentProfileCompletion}% Profile Completed
+                        </p>
+                        <span className="text-[11px] sm:text-xs font-semibold text-[#0F4C45] shrink-0 tabular-nums">
+                          {remainingProfileCompletion}% remaining
+                        </span>
+                      </div>
+                      <div
+                        role="progressbar"
+                        aria-label="Profile completion progress"
+                        aria-valuenow={studentProfileCompletion}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="mt-2 h-2 w-full rounded-full bg-slate-100 overflow-hidden"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[#4B9C93] transition-all duration-300"
+                          style={{ width: `${studentProfileCompletion}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
                   <Link
-                    href="/verification"
+                    href="/settings"
                     className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0F4C45] hover:bg-[#135D54] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors"
                   >
-                    <span>Verify Profile</span>
+                    <span>Complete Profile</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -1360,17 +1362,17 @@ export default function InternshipsPage() {
                   </span>
                 </div>
 
-                {/* Accept */}
+                {/* Apply */}
                 <div className="flex flex-col items-center gap-1">
                   <button
                     id="action-accept"
                     data-testid="action-accept"
                     type="button"
                     onClick={() => triggerButtonSwipe("right")}
-                    disabled={actionsDisabled}
-                    aria-label="Accept internship"
+                    disabled={actionsDisabled || Boolean(filteredCards[0]?.isApplied)}
+                    aria-label={filteredCards[0]?.isApplied ? "Already applied" : "Apply to internship"}
                     className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-white border-2 border-[#4B9C93] flex items-center justify-center text-[#4B9C93] shadow-md shadow-[#4B9C93]/10 transition-all duration-200 ${
-                      actionsDisabled
+                      actionsDisabled || filteredCards[0]?.isApplied
                         ? "opacity-40 cursor-not-allowed"
                         : "hover:bg-[#E6F7F3] hover:scale-110 active:scale-95 cursor-pointer"
                     }`}
@@ -1378,7 +1380,7 @@ export default function InternshipsPage() {
                     <Check className="w-6 h-6 stroke-[2.5]" />
                   </button>
                   <span className="text-[11px] sm:text-xs text-gray-500 font-medium">
-                    Accept
+                    {filteredCards[0]?.isApplied ? "Applied" : "Apply"}
                   </span>
                 </div>
               </div>
@@ -1439,14 +1441,14 @@ export default function InternshipsPage() {
               <div className="flex items-center justify-between mb-2">
                 <div>
                   <h2 className="text-xl font-bold text-gray-900">
-                    Accepted / Interested Roles
+                    Applied Roles
                   </h2>
                   <p className="text-xs text-gray-500">
-                    Internships where you swiped right or accepted interest.
+                    Internships you applied to from the discovery deck.
                   </p>
                 </div>
                 <span className="text-xs font-semibold bg-[#E6F7F3] text-[#4B9C93] px-3 py-1 rounded-full">
-                  {filteredAcceptedItems.length} Accepted
+                  {filteredAcceptedItems.length} Applied
                 </span>
               </div>
 
@@ -1529,7 +1531,7 @@ export default function InternshipsPage() {
                       <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                         <span className="text-xs font-semibold text-[#4B9C93] bg-[#E6F7F3] px-3.5 py-2 rounded-full flex items-center gap-1.5 border border-[#4B9C93]/20">
                           <CheckCircle className="w-4 h-4" />
-                          Accepted / Interested
+                          Applied
                         </span>
 
                         {intern.applicationUrl ? (
@@ -1561,10 +1563,10 @@ export default function InternshipsPage() {
                     <CheckCircle className="w-7 h-7" />
                   </div>
                   <h3 className="text-lg font-bold text-gray-900 mb-1">
-                    No accepted internships yet
+                    No applied internships yet
                   </h3>
                   <p className="text-sm text-gray-500 max-w-[320px] mb-5">
-                    Swipe right or click Accept on internships in the Discovery Deck to express interest.
+                    Swipe right or click Apply on internships in the Discovery Deck to submit an application.
                   </p>
                   <button
                     type="button"

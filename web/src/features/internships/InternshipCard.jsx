@@ -323,19 +323,29 @@ export default function InternshipCard({
       }}
       whileTap={isTopCard ? { cursor: "grabbing" } : {}}
       className={`absolute top-0 left-0 w-full h-full bg-white rounded-2xl shadow-xl shadow-black/8 border border-gray-100 overflow-hidden select-none flex flex-col justify-between group transition-colors ${
+        internship.isApplied ? "opacity-60" : ""
+      } ${
         isTopCard
           ? "cursor-pointer hover:border-[#4B9C93]/40 focus:outline-none focus:ring-2 focus:ring-[#4B9C93]/30"
           : "pointer-events-none"
       }`}
     >
-      {/* ACCEPT stamp */}
-      {isTopCard && (
+      {/* Already Applied Badge */}
+      {internship.isApplied && (
+        <div className="absolute top-3 right-3 z-40 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700 shadow-xs pointer-events-none">
+          <CheckCircle className="w-3.5 h-3.5" />
+          Applied
+        </div>
+      )}
+
+      {/* APPLY stamp */}
+      {isTopCard && !internship.isApplied && (
         <motion.div
           style={{ opacity: acceptStampOpacity }}
           className="absolute top-5 left-5 z-40 border-4 border-[#4B9C93] text-[#4B9C93] bg-white/90 backdrop-blur-xs font-black text-base sm:text-lg px-3.5 py-0.5 rounded-xl rotate-[-12deg] flex items-center gap-1.5 shadow-lg pointer-events-none"
         >
           <CheckCircle className="w-5 h-5 stroke-[3]" />
-          ACCEPT
+          APPLY
         </motion.div>
       )}
 
