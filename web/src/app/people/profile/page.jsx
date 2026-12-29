@@ -2,7 +2,8 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, BadgeCheck, Share2, Check, Star } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Share2, Check, Star, UserX, Users } from "lucide-react";
+import Link from "next/link";
 import DashboardHeader from "@/components/DashboardHeader";
 import DashboardSidebar from "@/components/DashboardSidebar";
 import AboutCard from "@/features/profile/AboutCard";
@@ -158,6 +159,7 @@ function PublicPortfolio() {
                             title="Verified"
                           />
                         )}
+                        <StudentRoleTag tag={profile.role} size="sm" />
                       </div>
                       {profile.headline && <p className="text-xs sm:text-sm text-gray-600 mt-0.5 break-words">{profile.headline}</p>}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 mt-1.5">
@@ -168,7 +170,6 @@ function PublicPortfolio() {
                   </div>
                   <div className="flex w-full sm:w-auto flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 sm:self-start pt-2 sm:pt-0 border-t border-gray-100 sm:border-t-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <StudentRoleTag tag={profile.role} size="sm" />
                       {profile.resumeUrl && (
                         <a
                           href={profile.resumeUrl}
@@ -227,7 +228,62 @@ function PublicPortfolio() {
               <SkillsCard skills={profile.skillsList} />
               <ProjectsCard projects={profile.projectsList} />
             </>
-          ) : <p role="status">{id && result?.id !== id ? "Loading portfolio…" : "This public portfolio is unavailable."}</p>}
+          ) : id && result?.id !== id ? (
+            <div role="status" className="space-y-4">
+              <div className="bg-white rounded-2xl border border-gray-100 p-6 animate-pulse flex items-center gap-4">
+                <div className="w-16 h-16 rounded-xl bg-slate-200 shrink-0" />
+                <div className="flex-1 space-y-2.5">
+                  <div className="h-5 w-44 bg-slate-200 rounded" />
+                  <div className="h-3.5 w-64 bg-slate-100 rounded" />
+                  <div className="h-3 w-40 bg-slate-100 rounded" />
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-gray-100 p-6 animate-pulse space-y-2.5">
+                <div className="h-4 w-24 bg-slate-200 rounded" />
+                <div className="h-3.5 w-full bg-slate-100 rounded" />
+                <div className="h-3.5 w-4/5 bg-slate-100 rounded" />
+              </div>
+              <span className="sr-only">Loading portfolio…</span>
+            </div>
+          ) : (
+            <section
+              role="status"
+              className="bg-white rounded-2xl border border-gray-100 shadow-xs p-8 sm:p-12 text-center flex flex-col items-center max-w-lg mx-auto my-6"
+            >
+              <div className="w-16 h-16 rounded-2xl bg-[#E6F7F3] border border-[#4B9C93]/20 text-[#0D9488] flex items-center justify-center mb-4">
+                <UserX className="w-8 h-8" strokeWidth={1.75} />
+              </div>
+              <h2 className="text-lg sm:text-xl font-bold text-gray-900">
+                Portfolio Unavailable
+              </h2>
+              <p className="text-xs sm:text-sm text-gray-500 mt-1.5 max-w-sm leading-relaxed">
+                This public portfolio is currently private, incomplete, or could not be found.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/people"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Explore People</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined" && window.history.length > 1) {
+                      router.back();
+                    } else {
+                      router.push("/people");
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Go Back</span>
+                </button>
+              </div>
+            </section>
+          )}
         </div>
       </main>
       <GuestLoginModal modalContent={guestModal} onClose={() => setGuestModal(null)} />
