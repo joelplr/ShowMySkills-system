@@ -67,9 +67,11 @@ export function RoleApplication({role}) {
   const row = sent || findRole(access,role);
   const completionPercentage = getStudentProfileCompletion(user);
   const isProfileComplete = completionPercentage >= 100;
+  const hasProfilePicture = Boolean(String(user?.profileIcon || user?.avatarUrl || '').trim());
+  const canApplyRole = isProfileComplete && hasProfilePicture;
   async function submit(event) {
     event.preventDefault();
-    if (!isProfileComplete) return;
+    if (!canApplyRole) return;
     setBusy(true);
     setError('');
     try { setSent(await apiFetch('/role-applications/' + role,'POST',{reason})); }
@@ -86,23 +88,25 @@ export function RoleApplication({role}) {
       <strong className="capitalize">{sent ? 'Application submitted successfully' : row.status}</strong>
       <p>{messages[row.status]}</p><p>{row.rejectionReason || row.revocationReason}</p>
     </div> : <>
-      {!isProfileComplete && (
+      {!canApplyRole && (
         <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
           <span>
-            Complete 100% of your profile (currently {completionPercentage}%) before applying for {label}.
+            {!hasProfilePicture
+              ? `Upload a profile picture and complete 100% of your profile (currently ${completionPercentage}%) before applying for ${label}.`
+              : `Complete 100% of your profile (currently ${completionPercentage}%) before applying for ${label}.`}
           </span>
           <Link href="/settings" className="font-bold text-[#0F4C45] hover:underline">
-            Complete Profile →
+            Update in Settings →
           </Link>
         </div>
       )}
       <label className="block font-semibold">Why do you want to become {role === 'admin' ? 'an' : 'a'} {label}?
         <textarea className="mt-2 w-full rounded-xl border border-gray-200 p-3 font-normal" required minLength={10}
-          maxLength={1000} rows={4} value={reason} onChange={e => setReason(e.target.value)} disabled={!isProfileComplete}/>
+          maxLength={1000} rows={4} value={reason} onChange={e => setReason(e.target.value)} disabled={!canApplyRole}/>
       </label>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       <Link href="/profile" className="block text-teal-700">View Student profile</Link>
-      <button className={button + ' w-full'} disabled={busy || !isProfileComplete || reason.trim().length < 10}>{busy ? 'Submitting…' : 'Submit Application'}</button>
+      <button className={button + ' w-full'} disabled={busy || !canApplyRole || reason.trim().length < 10}>{busy ? 'Submitting…' : 'Submit Application'}</button>
     </>}
   </form>;
 }
@@ -144,10 +148,12 @@ export function MyRoles() {
 
   const completionPercentage = getStudentProfileCompletion(access.user);
   const isProfileComplete = completionPercentage >= 100;
+  const hasProfilePicture = Boolean(String(access.user?.profileIcon || access.user?.avatarUrl || '').trim());
+  const canApplyRole = isProfileComplete && hasProfilePicture;
 
   async function submitInlineApplication(event, role) {
     event.preventDefault();
-    if (!isProfileComplete) return;
+    if (!canApplyRole) return;
     setBusy(true);
     setError('');
     try {
@@ -187,20 +193,26 @@ export function MyRoles() {
         </span>
       </div>
 
-      {!isProfileComplete && (
+      {!canApplyRole && (
         <div
           role="status"
           data-testid="roles-profile-incomplete-notice"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950"
         >
           <span>
-            Complete 100% of your profile (currently <strong>{completionPercentage}%</strong>) to apply for Campus Ambassador or Admin roles.
+            {!hasProfilePicture && !isProfileComplete ? (
+              <>Upload a profile picture and complete 100% of your profile (currently <strong>{completionPercentage}%</strong>) to apply for Campus Ambassador or Admin roles.</>
+            ) : !hasProfilePicture ? (
+              <>Upload a profile picture in Settings to apply for Campus Ambassador or Admin roles.</>
+            ) : (
+              <>Complete 100% of your profile (currently <strong>{completionPercentage}%</strong>) to apply for Campus Ambassador or Admin roles.</>
+            )}
           </span>
           <Link
             href="/settings"
             className="inline-flex items-center rounded-full bg-[#0F4C45] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#135D54] transition-colors shrink-0"
           >
-            Complete Profile →
+            Update in Settings →
           </Link>
         </div>
       )}
@@ -239,16 +251,22 @@ export function MyRoles() {
               ) : !status ? (
                 <button
                   type="button"
-                  disabled={!isProfileComplete}
-                  title={!isProfileComplete ? 'Complete 100% of your profile to apply' : undefined}
+                  disabled={!canApplyRole}
+                  title={
+                    !hasProfilePicture
+                      ? 'Upload a profile picture in Settings first'
+                      : !isProfileComplete
+                      ? 'Complete 100% of your profile to apply'
+                      : undefined
+                  }
                   onClick={() => {
-                    if (!isProfileComplete) return;
+                    if (!canApplyRole) return;
                     setError('');
                     setReason('');
                     setApplyingRole(isApplying ? null : role);
                   }}
                   className={
-                    isProfileComplete
+                    canApplyRole
                       ? 'inline-flex items-center rounded-full bg-[#E6F7F3] border border-[#4B9C93]/30 px-4 py-2 text-xs font-bold text-[#0D9488] hover:bg-[#d2f2ea] cursor-pointer transition-colors'
                       : 'inline-flex items-center rounded-full bg-gray-100 border border-gray-200 px-4 py-2 text-xs font-bold text-gray-400 cursor-not-allowed'
                   }

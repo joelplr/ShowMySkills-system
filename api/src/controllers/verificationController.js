@@ -12,7 +12,6 @@ import {
   normalizeStudentVerificationStatus,
   parseGraduationYear,
 } from '../utils/studentVerificationPolicy.js';
-import { calculateProfileCompletion } from '../utils/profileCompletion.js';
 import { sanitizeVerificationRequest } from '../utils/verificationSerializer.js';
 
 const LEGACY_COLLEGE_ID_ROOT = path.resolve(process.cwd(), 'uploads', 'college-ids');
@@ -48,22 +47,12 @@ export const verificationController = {
         return res.status(404).json({ success: false, message: 'User not found' });
       }
 
-      if (user.role === 'student') {
-        const completion = calculateProfileCompletion(user.toObject());
-        if (completion < 100) {
-          return res.status(403).json({
-            success: false,
-            code: 'PROFILE_INCOMPLETE',
-            message: `Complete 100% of your profile before verifying your profile (currently ${completion}%).`,
-          });
-        }
-        if (!String(user.profileIcon || '').trim()) {
-          return res.status(403).json({
-            success: false,
-            code: 'PROFILE_PICTURE_REQUIRED',
-            message: 'Please add a profile picture in Settings before verifying your profile.',
-          });
-        }
+      if (user.role === 'student' && !String(user.profileIcon || '').trim()) {
+        return res.status(403).json({
+          success: false,
+          code: 'PROFILE_PICTURE_REQUIRED',
+          message: 'You need to upload your profile picture before verifying your profile.',
+        });
       }
 
       const requestType = type || 'College ID Document';

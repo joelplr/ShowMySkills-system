@@ -394,6 +394,11 @@ export default function SettingsPage() {
     setIdVerificationError("");
     setIdVerificationSuccess("");
 
+    if (!String(profile.profileIcon || "").trim()) {
+      setIdVerificationError("You need to upload your profile picture before verifying your profile.");
+      return;
+    }
+
     if (!canStudentSubmitVerification(verificationStatus, latestVerificationReq)) {
       setIdVerificationError("Your verification request cannot be resubmitted in its current state.");
       return;
