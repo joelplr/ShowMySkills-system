@@ -1,4 +1,6 @@
 import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import {
   normalizeStatus,
@@ -8,6 +10,7 @@ import {
   isWithinDateAppliedRange,
   sortApplications,
   filterApplications,
+  getApplicationMetrics,
 } from '../web/src/lib/applicationFilters.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -522,4 +525,101 @@ test('STU-025: Compute company initials safely for fallback avatar', () => {
   assert.strictEqual(getCompanyInitials(''), 'C');
   assert.strictEqual(getCompanyInitials(null), 'C');
   assert.strictEqual(getCompanyInitials(undefined), 'C');
+});
+
+// ─────────────────────────────────────────────────────────────
+// Application Metrics & Response Rate
+// ─────────────────────────────────────────────────────────────
+
+test('getApplicationMetrics: returns 0% response rate when no applications or none responded', () => {
+  assert.deepStrictEqual(getApplicationMetrics([]), {
+    totalApplied: 0,
+    activeStages: 0,
+    offersReceived: 0,
+    respondedCount: 0,
+    responseRate: 0,
+  });
+
+  assert.deepStrictEqual(getApplicationMetrics(null), {
+    totalApplied: 0,
+    activeStages: 0,
+    offersReceived: 0,
+    respondedCount: 0,
+    responseRate: 0,
+  });
+
+  assert.deepStrictEqual(
+    getApplicationMetrics([
+      { status: 'Applied' },
+      { status: 'pending' },
+      { status: 'applied' },
+    ]),
+    {
+      totalApplied: 3,
+      activeStages: 0,
+      offersReceived: 0,
+      respondedCount: 0,
+      responseRate: 0,
+    }
+  );
+});
+
+test('getApplicationMetrics: computes active stages, offers, and rounded response rate from real statuses', () => {
+  assert.deepStrictEqual(
+    getApplicationMetrics([
+      { status: 'applied' },
+      { status: 'reviewing' },
+      { status: 'interview_scheduled' },
+    ]),
+    {
+      totalApplied: 3,
+      activeStages: 2,
+      offersReceived: 0,
+      respondedCount: 2,
+      responseRate: 67,
+    }
+  );
+
+  assert.deepStrictEqual(
+    getApplicationMetrics([
+      { status: 'Shortlisted' },
+      { status: 'hired' },
+      { status: 'rejected' },
+      { status: 'Applied' },
+    ]),
+    {
+      totalApplied: 4,
+      activeStages: 1,
+      offersReceived: 1,
+      respondedCount: 3,
+      responseRate: 75,
+    }
+  );
+
+  assert.deepStrictEqual(
+    getApplicationMetrics([
+      { status: 'Offered' },
+      { status: 'Rejected' },
+    ]),
+    {
+      totalApplied: 2,
+      activeStages: 0,
+      offersReceived: 1,
+      respondedCount: 2,
+      responseRate: 100,
+    }
+  );
+});
+
+test('Student Applications Page: replaces hardcoded 100% response rate and wires error/filter states', () => {
+  const pagePath = path.resolve(process.cwd(), 'web/src/app/student/applications/page.jsx');
+  const source = fs.readFileSync(pagePath, 'utf8');
+
+  assert.ok(!/>\s*100%\s*</.test(source), 'Response Rate must not be hardcoded to 100%');
+  assert.ok(source.includes('getApplicationMetrics'), 'Must compute metrics via getApplicationMetrics');
+  assert.ok(source.includes('metrics.responseRate'), 'Must display computed responseRate');
+  assert.ok(source.includes('throwOnError: true'), 'Must surface API errors instead of swallowing them');
+  assert.ok(source.includes('Unable to load applications'), 'Must render an error state when loading fails');
+  assert.ok(source.includes('Reset filters'), 'Must allow resetting active filters on empty results');
+  assert.ok(source.includes('selectedDateLabel'), 'Must show date-filter-aware empty state copy');
 });
