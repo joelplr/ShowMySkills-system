@@ -3,6 +3,7 @@ import {
   calculateStudentProfileCompletion,
   getMissingStudentProfileFields,
 } from "../profile/profileUtils.mjs";
+import { buildLoginUrlWithReturn } from "./guestDecisions.mjs";
 
 export function getDiscoveryViewState({
   loading,
@@ -145,15 +146,19 @@ export function requiresGuestLogin(accessToken) {
   return !String(accessToken || "").trim();
 }
 
-export function getGuestLoginBannerContent(action) {
+export function getGuestLoginBannerContent(action, options = {}) {
   const normalized = String(action || "").trim().toLowerCase();
+  const loginPath = options?.returnTo
+    ? buildLoginUrlWithReturn(options.returnTo, GUEST_LOGIN_PATH)
+    : GUEST_LOGIN_PATH;
+
   if (normalized === "accept" || normalized === "accepted" || normalized === "right") {
     return {
       action: "accepted",
       title: "Log in required to accept internships",
       message: "Sign in to your account to express interest and start applying to roles.",
       ctaLabel: "Log in",
-      loginPath: GUEST_LOGIN_PATH,
+      loginPath,
     };
   }
   if (normalized === "skip" || normalized === "rejected" || normalized === "left") {
@@ -162,7 +167,7 @@ export function getGuestLoginBannerContent(action) {
       title: "Log in required to skip internships",
       message: "Sign in so your skipped roles are remembered across your discovery feed.",
       ctaLabel: "Log in",
-      loginPath: GUEST_LOGIN_PATH,
+      loginPath,
     };
   }
   if (
@@ -176,23 +181,37 @@ export function getGuestLoginBannerContent(action) {
       title: "Log in required to save internships",
       message: "Sign in to bookmark internships and access your saved list anytime.",
       ctaLabel: "Log in",
-      loginPath: GUEST_LOGIN_PATH,
+      loginPath,
+    };
+  }
+  if (normalized === "details" || normalized === "view") {
+    return {
+      action: "details",
+      title: "Log in required to view internship details",
+      message: "Sign in to read full internship details and apply when you're ready.",
+      ctaLabel: "Log in",
+      loginPath,
     };
   }
   return {
     action: normalized || "action",
     title: "Log in required to continue",
-    message: "Sign in to accept, skip, or save internships on ShowMySkills.",
+    message: "Sign in to save internships or view full details on ShowMySkills.",
     ctaLabel: "Log in",
-    loginPath: GUEST_LOGIN_PATH,
+    loginPath,
   };
 }
 
-export function resolveGuestActionAttempt({ accessToken, action, onRequireLogin } = {}) {
+export function resolveGuestActionAttempt({
+  accessToken,
+  action,
+  returnTo,
+  onRequireLogin,
+} = {}) {
   if (!requiresGuestLogin(accessToken)) {
     return { blocked: false, prompt: null };
   }
-  const prompt = getGuestLoginBannerContent(action);
+  const prompt = getGuestLoginBannerContent(action, { returnTo });
   if (typeof onRequireLogin === "function") {
     onRequireLogin(prompt);
   }
