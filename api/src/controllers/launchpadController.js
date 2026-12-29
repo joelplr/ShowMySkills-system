@@ -70,15 +70,20 @@ export const launchpadController = {
   // Record application link click telemetry
   recordClick: async (req, res, next) => {
     try {
-      const item = await LaunchpadItem.findOneAndUpdate(
-        { _id:req.params.id, ...(req.user.role === 'ambassador' && {createdBy:req.user.id}) },
+      const item = await LaunchpadItem.findByIdAndUpdate(
+        req.params.id,
         { $inc: { clickCount: 1 } },
         { new: true }
       );
       if (!item) {
         return res.status(404).json({ success: false, message: 'Opportunity not found' });
       }
-      res.json({ success: true, clicks: item.clickCount });
+      const nextClicks = `${item.clickCount} ${item.clickCount === 1 ? 'click' : 'clicks'}`;
+      if (item.clicks !== nextClicks) {
+        item.clicks = nextClicks;
+        await item.save();
+      }
+      res.json({ success: true, clicks: item.clickCount, clicksLabel: nextClicks });
     } catch (error) {
       next(error);
     }
@@ -111,6 +116,7 @@ export const launchpadController = {
         perks,
         applyUrl,
         logoType,
+        companyLogo,
         displayOrder,
         featured,
         isVerified,
@@ -134,6 +140,7 @@ export const launchpadController = {
         perks: perks || '',
         applyUrl,
         logoType: logoType || 'generic',
+        companyLogo: typeof companyLogo === 'string' ? companyLogo.trim() : '',
         displayOrder: Number.isFinite(Number(displayOrder)) ? Number(displayOrder) : 0,
         featured: Boolean(featured),
         isVerified: isVerified !== undefined ? Boolean(isVerified) : true,
@@ -165,6 +172,7 @@ export const launchpadController = {
         'workMode',
         'stipendType',
         'logoType',
+        'companyLogo',
         'displayOrder',
         'applyUrl',
         'skills',

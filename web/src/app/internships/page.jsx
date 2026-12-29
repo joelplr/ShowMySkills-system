@@ -570,7 +570,7 @@ export default function InternshipsPage() {
   };
 
   const handleOpenInternshipDetails = (internship) => {
-    if (!internship?.id) return;
+    if (!internship?.id || internship.isSkipped) return;
     if (guardGuestAction("details", internship.id)) return;
     if (guardStudentEligibilityAction("details")) return;
     router.push(`/internships/details?id=${encodeURIComponent(internship.id)}`);
@@ -666,6 +666,11 @@ export default function InternshipsPage() {
     const gateAction = direction === "right" ? "apply" : action;
     if (guardStudentEligibilityAction(gateAction)) return;
 
+    if (action === "rejected" && activeCard.isSkipped) {
+      showToast(`Already skipped ${activeCard.roleTitle}`);
+      return;
+    }
+
     if (action === "rejected" && activeCard.isSaved) {
       setRejectConfirmCard(activeCard);
       return;
@@ -707,6 +712,13 @@ export default function InternshipsPage() {
       } else {
         const actionRes = await saveInternshipAction(activeCard.id, action);
         applyPostActionEligibility(actionRes);
+        if (direction === "left") {
+          setAllInternships((prev) =>
+            prev.map((item) =>
+              item.id === activeCard.id ? { ...item, isSkipped: true } : item
+            )
+          );
+        }
         const messages = {
           left: `Skipped ${activeCard.roleTitle}`,
           save: `Saved ${activeCard.roleTitle}`,
@@ -1326,10 +1338,10 @@ export default function InternshipsPage() {
                     id="action-skip"
                     type="button"
                     onClick={() => triggerButtonSwipe("left")}
-                    disabled={actionsDisabled}
-                    aria-label="Skip internship"
+                    disabled={actionsDisabled || Boolean(filteredCards[0]?.isSkipped)}
+                    aria-label={filteredCards[0]?.isSkipped ? "Already skipped" : "Skip internship"}
                     className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-white border-2 border-red-400 flex items-center justify-center text-red-400 shadow-md shadow-red-100/50 transition-all duration-200 ${
-                      actionsDisabled
+                      actionsDisabled || filteredCards[0]?.isSkipped
                         ? "opacity-40 cursor-not-allowed"
                         : "hover:bg-red-50 hover:scale-110 active:scale-95 cursor-pointer"
                     }`}
@@ -1337,7 +1349,7 @@ export default function InternshipsPage() {
                     <X className="w-5 h-5 sm:w-5.5 sm:h-5.5" strokeWidth={2.5} />
                   </button>
                   <span className="text-[11px] sm:text-xs text-gray-500 font-medium">
-                    Skip
+                    {filteredCards[0]?.isSkipped ? "Skipped" : "Skip"}
                   </span>
                 </div>
 

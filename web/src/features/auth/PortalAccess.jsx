@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiFetch, switchPortal } from '@/services/apiClient';
 import { calculateStudentProfileCompletion } from '@/features/profile/profileUtils.mjs';
+import { detectHumanFaceInImage } from '@/features/profile/humanAvatarCheck.mjs';
 
 function getStudentProfileCompletion(user) {
   if (!user) return 0;
@@ -67,8 +68,23 @@ export function RoleApplication({role}) {
   const row = sent || findRole(access,role);
   const completionPercentage = getStudentProfileCompletion(user);
   const isProfileComplete = completionPercentage >= 100;
-  const hasProfilePicture = Boolean(String(user?.profileIcon || user?.avatarUrl || '').trim());
-  const canApplyRole = isProfileComplete && hasProfilePicture;
+  const avatarSource = String(user?.profileIcon || user?.avatarUrl || '').trim();
+  const hasProfilePicture = Boolean(avatarSource);
+  const [isHumanAvatar, setIsHumanAvatar] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!avatarSource) {
+      setIsHumanAvatar(false);
+      return () => { active = false; };
+    }
+    detectHumanFaceInImage(avatarSource).then(({ isHuman }) => {
+      if (active) setIsHumanAvatar(isHuman);
+    });
+    return () => { active = false; };
+  }, [avatarSource]);
+
+  const canApplyRole = isProfileComplete && hasProfilePicture && isHumanAvatar;
   async function submit(event) {
     event.preventDefault();
     if (!canApplyRole) return;
@@ -91,8 +107,8 @@ export function RoleApplication({role}) {
       {!canApplyRole && (
         <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
           <span>
-            {!hasProfilePicture
-              ? `Upload a profile picture and complete 100% of your profile (currently ${completionPercentage}%) before applying for ${label}.`
+            {!hasProfilePicture || !isHumanAvatar
+              ? `Upload a clear human profile picture and complete 100% of your profile (currently ${completionPercentage}%) before applying for ${label}.`
               : `Complete 100% of your profile (currently ${completionPercentage}%) before applying for ${label}.`}
           </span>
           <Link href="/settings" className="font-bold text-[#0F4C45] hover:underline">
@@ -148,8 +164,23 @@ export function MyRoles() {
 
   const completionPercentage = getStudentProfileCompletion(access.user);
   const isProfileComplete = completionPercentage >= 100;
-  const hasProfilePicture = Boolean(String(access.user?.profileIcon || access.user?.avatarUrl || '').trim());
-  const canApplyRole = isProfileComplete && hasProfilePicture;
+  const avatarSource = String(access.user?.profileIcon || access.user?.avatarUrl || '').trim();
+  const hasProfilePicture = Boolean(avatarSource);
+  const [isHumanAvatar, setIsHumanAvatar] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!avatarSource) {
+      setIsHumanAvatar(false);
+      return () => { active = false; };
+    }
+    detectHumanFaceInImage(avatarSource).then(({ isHuman }) => {
+      if (active) setIsHumanAvatar(isHuman);
+    });
+    return () => { active = false; };
+  }, [avatarSource]);
+
+  const canApplyRole = isProfileComplete && hasProfilePicture && isHumanAvatar;
 
   async function submitInlineApplication(event, role) {
     event.preventDefault();
@@ -200,10 +231,10 @@ export function MyRoles() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950"
         >
           <span>
-            {!hasProfilePicture && !isProfileComplete ? (
-              <>Upload a profile picture and complete 100% of your profile (currently <strong>{completionPercentage}%</strong>) to apply for Campus Ambassador or Admin roles.</>
-            ) : !hasProfilePicture ? (
-              <>Upload a profile picture in Settings to apply for Campus Ambassador or Admin roles.</>
+            {(!hasProfilePicture || !isHumanAvatar) && !isProfileComplete ? (
+              <>Upload a clear human profile picture and complete 100% of your profile (currently <strong>{completionPercentage}%</strong>) to apply for Campus Ambassador or Admin roles.</>
+            ) : !hasProfilePicture || !isHumanAvatar ? (
+              <>Upload a clear human profile picture in Settings to apply for Campus Ambassador or Admin roles.</>
             ) : (
               <>Complete 100% of your profile (currently <strong>{completionPercentage}%</strong>) to apply for Campus Ambassador or Admin roles.</>
             )}
@@ -253,8 +284,8 @@ export function MyRoles() {
                   type="button"
                   disabled={!canApplyRole}
                   title={
-                    !hasProfilePicture
-                      ? 'Upload a profile picture in Settings first'
+                    !hasProfilePicture || !isHumanAvatar
+                      ? 'Upload a clear human profile picture in Settings first'
                       : !isProfileComplete
                       ? 'Complete 100% of your profile to apply'
                       : undefined

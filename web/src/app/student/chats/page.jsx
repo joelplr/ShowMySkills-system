@@ -22,7 +22,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import StudentRoleTag, { STUDENT_ROLE_TAGS } from "@/components/StudentRoleTag";
-import { apiRequest, chatService } from "@/services/apiClient";
+import { apiRequest, chatService, peopleService } from "@/services/apiClient";
 import { useAuth } from "@/hooks/useAuth";
 import { formatStarCount } from "@/utils/formatStarCount.mjs";
 import { deriveStudentEligibilityFromUser } from "@/features/internships/feedUtils.mjs";
@@ -55,9 +55,10 @@ function ChatsContent() {
     return {
       id: String(conversation.id || conversation._id),
       receiverId: String(person._id || person.id || ""),
+      username: person.username || "",
       name: person.name || "Conversation",
       tag: person.roleTag || null,
-      role: person.headline || person.role || "Member",
+      role: person.headline || person.college || "",
       college: person.college || "",
       avatar: person.profileIcon || `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name || "User")}&background=4B9C93&color=fff&size=100`,
       score: Number(person.starCount ?? 0),
@@ -97,21 +98,31 @@ function ChatsContent() {
 
     let isMounted = true;
     apiRequest("/chats/conversations", "GET")
-      .then((payload) => {
+      .then(async (payload) => {
         if (!isMounted) return;
         const res = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
         setChatGateError(null);
         const mapped = res.map(toConversationView);
         const existing = mapped.find((conversation) => conversation.receiverId === paramUserId);
-        const name = paramUserName || "Hiring Team";
-        const pending = paramUserId && !existing ? {
-          id: `pending-${paramUserId}`,
-          receiverId: paramUserId,
-          name,
-          role: "Member",
-          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=4B9C93&color=fff&size=100`,
-          messages: [],
-        } : null;
+        let pending = null;
+        if (paramUserId && !existing) {
+          const realPerson = await peopleService.getById(encodeURIComponent(paramUserId)).catch(() => null);
+          if (!isMounted) return;
+          const person = realPerson && typeof realPerson === "object" ? realPerson : {};
+          const name = person.name || paramUserName || "Student";
+          pending = {
+            id: `pending-${paramUserId}`,
+            receiverId: paramUserId,
+            username: person.username || "",
+            name,
+            tag: person.roleTag || null,
+            role: person.headline || person.college || "",
+            college: person.college || "",
+            avatar: person.profileIcon || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=4B9C93&color=fff&size=100`,
+            score: Number(person.starCount ?? 0),
+            messages: [],
+          };
+        }
         setConversations(pending ? [pending, ...mapped] : mapped);
         setActiveChatId(existing?.id || pending?.id || mapped[0]?.id || null);
         setMobileViewChat(Boolean(paramUserId));
@@ -407,14 +418,20 @@ function ChatsContent() {
 
               {/* Header Right Actions */}
               <div className="flex items-center gap-2 shrink-0">
-                <Link
-                  href="/student/people"
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 hover:border-[#4B9C93] bg-white text-xs font-semibold text-gray-700 hover:text-[#4B9C93] flex items-center gap-1 transition-all"
-                  title="View Profile & Projects in People page"
-                >
-                  <span>Profile</span>
-                  <ExternalLink className="w-3 h-3" />
-                </Link>
+                {activeChat.receiverId && (
+                  <Link
+                    href={
+                      activeChat.username
+                        ? `/@${encodeURIComponent(activeChat.username)}`
+                        : `/people/profile?id=${encodeURIComponent(activeChat.receiverId)}`
+                    }
+                    className="px-3 py-1.5 rounded-lg border border-gray-200 hover:border-[#4B9C93] bg-white text-xs font-semibold text-gray-700 hover:text-[#4B9C93] flex items-center gap-1 transition-all"
+                    title={`View ${activeChat.name}'s profile`}
+                  >
+                    <span>Profile</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </Link>
+                )}
               </div>
             </div>
 

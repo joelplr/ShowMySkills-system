@@ -59,6 +59,7 @@ import {
   normalizeOptionalWebUrl,
   STUDENT_EXPERIENCE_LEVELS,
 } from "@/features/settings/roleSettingsConfig.mjs";
+import { detectHumanFaceInImage } from "@/features/profile/humanAvatarCheck.mjs";
 import {
   DEFAULT_PHONE_COUNTRY_CODE,
   PHONE_COUNTRY_CODES,
@@ -484,6 +485,12 @@ export default function SettingsPage() {
     setAvatarUploading(true);
     try {
       const isCompany = effectiveRole === "company";
+      if (!isCompany) {
+        const { isHuman, checked } = await detectHumanFaceInImage(file);
+        if (checked && !isHuman) {
+          throw new Error("Please upload a clear photo of a human face for your profile picture.");
+        }
+      }
       const res = isCompany
         ? await uploadService.uploadCompanyLogo(file)
         : await uploadService.uploadAvatar(file);
@@ -883,16 +890,16 @@ export default function SettingsPage() {
       : profile.name || "Student Profile";
 
   return (
-    <div className="min-h-screen bg-[#F7F9F9] flex">
+    <div className="min-h-screen bg-[#F7F9F9] flex overflow-x-hidden">
       <DashboardSidebar />
 
-      <div className="flex-1 md:ml-[220px] ml-0 flex flex-col min-h-screen relative">
+      <div className="flex-1 min-w-0 md:ml-[220px] ml-0 flex flex-col min-h-screen relative">
         <DashboardHeader
           title="Account Settings"
           subtitle={effectiveRole ? roleConfig.headerSubtitle : null}
         />
 
-        <main className="flex-1 p-4 sm:p-8 max-w-5xl mx-auto w-full">
+        <main className="flex-1 min-w-0 p-3 sm:p-8 max-w-5xl mx-auto w-full">
           {!effectiveRole || loadingProfile ? (
             <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-xs flex items-center justify-center gap-3 text-sm font-semibold text-gray-500">
               <Loader2 className="w-5 h-5 animate-spin text-[#4B9C93]" />
@@ -921,7 +928,7 @@ export default function SettingsPage() {
           ) : (
             <>
               {/* Role-Aware Settings Tabs Bar */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-6 border-b border-gray-200">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 overflow-x-auto pb-2 mb-6 border-b border-gray-200 max-w-full">
                 {roleConfig.tabs.map(({ id, label }) => {
                   const Icon = TAB_ICONS[id] || User;
                   const active = activeTab === id;
@@ -969,7 +976,7 @@ export default function SettingsPage() {
                 <form
                   noValidate
                   onSubmit={handleSaveProfile}
-                  className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs space-y-6"
+                  className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-gray-100 shadow-xs space-y-6 min-w-0"
                 >
                   {/* Shared Identity & Photo Uploader Header */}
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-6 border-b border-gray-100">
@@ -2324,7 +2331,7 @@ export default function SettingsPage() {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="px-6 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] disabled:opacity-60 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] disabled:opacity-60 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 cursor-pointer"
                     >
                       {saving ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -2349,7 +2356,7 @@ export default function SettingsPage() {
               {activeTab === "security" && (
                 <form
                   onSubmit={handleSaveSecurity}
-                  className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs space-y-6"
+                  className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-gray-100 shadow-xs space-y-6 min-w-0"
                 >
                   <div>
                     <h3 className="font-bold text-gray-900 text-base mb-1">Password Management</h3>
@@ -2550,7 +2557,7 @@ export default function SettingsPage() {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="px-6 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] disabled:opacity-60 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] disabled:opacity-60 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 cursor-pointer"
                     >
                       {saving ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -2567,7 +2574,7 @@ export default function SettingsPage() {
               {activeTab === "notifications" && (
                 <form
                   onSubmit={handleSaveNotifications}
-                  className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs space-y-5"
+                  className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-gray-100 shadow-xs space-y-5 min-w-0"
                 >
                   <h3 className="font-bold text-gray-900 text-base mb-2">
                     Notification Preferences
@@ -2604,7 +2611,7 @@ export default function SettingsPage() {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="px-6 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] disabled:opacity-60 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] disabled:opacity-60 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 cursor-pointer"
                     >
                       {saving ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -2621,7 +2628,7 @@ export default function SettingsPage() {
               {activeTab === "privacy" && effectiveRole === "student" && (
                 <form
                   onSubmit={handleSavePrivacy}
-                  className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-xs space-y-5"
+                  className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-gray-100 shadow-xs space-y-5 min-w-0"
                 >
                   <h3 className="font-bold text-gray-900 text-base mb-2">Privacy & Visibility</h3>
 
@@ -2672,7 +2679,7 @@ export default function SettingsPage() {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="px-6 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] disabled:opacity-60 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-[#4B9C93] hover:bg-[#3d867e] disabled:opacity-60 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 cursor-pointer"
                     >
                       {saving ? (
                         <Loader2 className="w-4 h-4 animate-spin" />

@@ -281,7 +281,7 @@ export default function InternshipCard({
   const router = useRouter();
 
   const handleOpenDetails = () => {
-    if (!isTopCard || !internship?.id) return;
+    if (!isTopCard || !internship?.id || internship.isSkipped) return;
     if (typeof onOpenDetails === "function") {
       onOpenDetails(internship);
       return;
@@ -310,36 +310,43 @@ export default function InternshipCard({
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.7}
       onDragEnd={handleDragEnd}
-      onTap={isTopCard ? handleOpenDetails : undefined}
-      role={isTopCard ? "button" : undefined}
-      tabIndex={isTopCard ? 0 : -1}
+      onTap={isTopCard && !internship.isSkipped ? handleOpenDetails : undefined}
+      role={isTopCard && !internship.isSkipped ? "button" : undefined}
+      tabIndex={isTopCard && !internship.isSkipped ? 0 : -1}
       aria-label={isTopCard ? `View details for ${roleTitle} at ${companyName}` : undefined}
-      title={isTopCard ? "Click to view internship details" : undefined}
+      title={isTopCard ? (internship.isSkipped ? "Skipped internship" : "Click to view internship details") : undefined}
       onKeyDown={(e) => {
-        if (isTopCard && (e.key === "Enter" || e.key === " ")) {
+        if (isTopCard && !internship.isSkipped && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           handleOpenDetails();
         }
       }}
-      whileTap={isTopCard ? { cursor: "grabbing" } : {}}
+      whileTap={isTopCard && !internship.isSkipped ? { cursor: "grabbing" } : {}}
       className={`absolute top-0 left-0 w-full h-full bg-white rounded-2xl shadow-xl shadow-black/8 border border-gray-100 overflow-hidden select-none flex flex-col justify-between group transition-colors ${
-        internship.isApplied ? "opacity-60" : ""
+        internship.isApplied || internship.isSkipped ? "opacity-60" : ""
       } ${
         isTopCard
-          ? "cursor-pointer hover:border-[#4B9C93]/40 focus:outline-none focus:ring-2 focus:ring-[#4B9C93]/30"
+          ? internship.isSkipped
+            ? "cursor-default"
+            : "cursor-pointer hover:border-[#4B9C93]/40 focus:outline-none focus:ring-2 focus:ring-[#4B9C93]/30"
           : "pointer-events-none"
       }`}
     >
-      {/* Already Applied Badge */}
-      {internship.isApplied && (
+      {/* Already Applied / Skipped Badge */}
+      {internship.isApplied ? (
         <div className="absolute top-3 right-3 z-40 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700 shadow-xs pointer-events-none">
           <CheckCircle className="w-3.5 h-3.5" />
           Applied
         </div>
-      )}
+      ) : internship.isSkipped ? (
+        <div className="absolute top-3 right-3 z-40 inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-1 text-[11px] font-bold text-red-700 shadow-xs pointer-events-none">
+          <XCircle className="w-3.5 h-3.5" />
+          Skipped
+        </div>
+      ) : null}
 
       {/* APPLY stamp */}
-      {isTopCard && !internship.isApplied && (
+      {isTopCard && !internship.isApplied && !internship.isSkipped && (
         <motion.div
           style={{ opacity: acceptStampOpacity }}
           className="absolute top-5 left-5 z-40 border-4 border-[#4B9C93] text-[#4B9C93] bg-white/90 backdrop-blur-xs font-black text-base sm:text-lg px-3.5 py-0.5 rounded-xl rotate-[-12deg] flex items-center gap-1.5 shadow-lg pointer-events-none"
@@ -350,7 +357,7 @@ export default function InternshipCard({
       )}
 
       {/* SKIP stamp */}
-      {isTopCard && (
+      {isTopCard && !internship.isSkipped && (
         <motion.div
           style={{ opacity: skipStampOpacity }}
           className="absolute top-5 right-5 z-40 border-4 border-red-500 text-red-500 bg-white/90 backdrop-blur-xs font-black text-base sm:text-lg px-3.5 py-0.5 rounded-xl rotate-[12deg] flex items-center gap-1.5 shadow-lg pointer-events-none"

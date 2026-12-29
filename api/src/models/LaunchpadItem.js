@@ -53,6 +53,11 @@ const launchpadItemSchema = new mongoose.Schema(
       type: String,
       default: 'generic',
     },
+    companyLogo: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     displayOrder: {
       type: Number,
       default: 0,

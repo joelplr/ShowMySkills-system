@@ -1,8 +1,8 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { BadgeCheck, Share2, Check, Star } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, BadgeCheck, Share2, Check, Star } from "lucide-react";
 import DashboardHeader from "@/components/DashboardHeader";
 import DashboardSidebar from "@/components/DashboardSidebar";
 import AboutCard from "@/features/profile/AboutCard";
@@ -17,6 +17,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatStarCount } from "@/utils/formatStarCount.mjs";
 
 function PublicPortfolio() {
+  const router = useRouter();
   const queryId = useSearchParams().get("id");
   const [pathHandle, setPathHandle] = useState("");
   const [result, setResult] = useState(null);
@@ -114,15 +115,29 @@ function PublicPortfolio() {
       <DashboardSidebar />
       <main className="md:ml-[220px]">
         <DashboardHeader title="Portfolio" subtitle={null} />
-        <div className="mx-auto max-w-[900px] space-y-5 p-6">
+        <div className="mx-auto max-w-[900px] space-y-4 sm:space-y-5 p-4 sm:p-6">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined" && window.history.length > 1) {
+                router.back();
+              } else {
+                router.push("/student/people");
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back</span>
+          </button>
           {profile ? (
             <>
-              <section className="bg-white rounded-2xl border border-gray-100 p-6">
+              <section className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-start gap-4">
+                  <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                     <div className="flex flex-col items-center gap-2 shrink-0">
                       {profile.profileIcon && (
-                        <img src={profile.profileIcon} alt={profile.name || ""} className="w-16 h-16 rounded-xl object-cover shrink-0 border border-gray-100" />
+                        <img src={profile.profileIcon} alt={profile.name || ""} className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover shrink-0 border border-gray-100" />
                       )}
                       <span
                         title="Total stars"
@@ -134,7 +149,7 @@ function PublicPortfolio() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-xl font-bold text-gray-900">{profile.name}</h2>
+                        <h2 className="text-lg sm:text-xl font-bold text-gray-900 break-words">{profile.name}</h2>
                         {profile.isIdentityVerified && (
                           <BadgeCheck
                             size={20}
@@ -144,22 +159,22 @@ function PublicPortfolio() {
                           />
                         )}
                       </div>
-                      {profile.headline && <p className="text-sm text-gray-600 mt-0.5">{profile.headline}</p>}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 mt-1.5">
+                      {profile.headline && <p className="text-xs sm:text-sm text-gray-600 mt-0.5 break-words">{profile.headline}</p>}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 mt-1.5">
                         {profile.college && <span>{profile.college}</span>}
                         {profile.location && <span>• {profile.location}</span>}
                       </div>
                     </div>
                   </div>
-                  <div className="flex flex-col items-start sm:items-end gap-2 shrink-0 sm:self-start">
-                    <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="flex w-full sm:w-auto flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 sm:self-start pt-2 sm:pt-0 border-t border-gray-100 sm:border-t-0">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <StudentRoleTag tag={profile.role} size="sm" />
                       {profile.resumeUrl && (
                         <a
                           href={profile.resumeUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs font-bold shadow-xs transition-colors shrink-0"
+                          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs font-bold shadow-xs transition-colors shrink-0"
                         >
                           View Resume
                         </a>
