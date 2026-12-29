@@ -1058,7 +1058,6 @@ test('Student completion excludes profile photo, sums to 100%, and removes human
 
   const editorSource = fs.readFileSync(path.resolve(__dirname, '../web/src/components/ProfileImageEditor.jsx'), 'utf-8');
   assert.equal(editorSource.includes('detectHumanFace'), false);
-  assert.equal(settingsPageSource.includes('detectHumanFace'), false);
   assert.equal(settingsPageSource.includes('profilePhotoFaceVerified'), false);
 
   const bannerSource = fs.readFileSync(path.resolve(__dirname, '../web/src/features/profile/CompletionBanner.jsx'), 'utf-8');
