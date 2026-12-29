@@ -43,6 +43,7 @@ const EMPTY_LAUNCHPAD_FORM = {
   about: "",
   perks: "",
   logoType: "generic",
+  companyLogo: "",
   featured: false,
   isVerified: true,
 };
@@ -137,6 +138,7 @@ export default function AmbassadorLaunchpadPage() {
       about: item.about || "",
       perks: item.perks || "",
       logoType: item.logoType || "generic",
+      companyLogo: item.companyLogo || "",
       featured: Boolean(item.featured),
       isVerified: item.isVerified !== false,
     });
@@ -519,6 +521,17 @@ export default function AmbassadorLaunchpadPage() {
                     className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Company Logo URL</label>
+                <input
+                  type="url"
+                  value={launchpadForm.companyLogo}
+                  onChange={(e) => setLaunchpadForm({ ...launchpadForm, companyLogo: e.target.value })}
+                  placeholder="https://a.sfdcstatic.com/shared/images/salesforce-logo.svg"
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm"
+                />
               </div>
 
               <div>

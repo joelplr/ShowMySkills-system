@@ -103,7 +103,6 @@ export default function DashboardSidebar() {
   } else if (role === "ambassador") {
     topNavItems = [
       { label: "Launchpad Manager", href: "/ambassador/launchpad", icon: Rocket },
-      { label: "Student Portal", href: "/login?role=student", icon: Briefcase },
     ];
     bottomNavItems = [
       { label: "Profile", href: "/profile", icon: User },
