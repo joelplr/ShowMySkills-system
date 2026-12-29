@@ -420,7 +420,11 @@ export const authService = {
     return res;
   },
 
-  getCurrentUser: async () => {
+  getCurrentUser: async ({ throwOnError = false } = {}) => {
+    if (throwOnError) {
+      const json = await apiRequest("/auth/me", "GET");
+      return json?.data !== undefined ? json.data : json;
+    }
     return apiFetchWithFallback("/auth/me", "GET", null, null);
   },
 

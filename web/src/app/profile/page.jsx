@@ -13,7 +13,7 @@ import ProfileDetailsCards from "@/features/profile/ProfileDetailsCards";
 import SkillsCard from "@/features/profile/SkillsCard";
 import ProjectsCard from "@/features/profile/ProjectsCard";
 import { formatProfileData, getMissingStudentProfileFields } from "@/features/profile/profileUtils.mjs";
-import { authService, uploadService } from "@/services/apiClient";
+import { authService, tokenStorage, uploadService } from "@/services/apiClient";
 
 /**
  * StudentProfilePage — Fetches live student profile from MongoDB via API.
@@ -25,20 +25,60 @@ export default function StudentProfilePage() {
   const [loading, setLoading] = useState(true);
   const [resumeBusy, setResumeBusy] = useState(false);
   const [pageError, setPageError] = useState("");
+  const [errorKind, setErrorKind] = useState(""); // "" | "auth" | "load"
 
   const loadProfile = useCallback(async () => {
-    const currentUser = await authService.getCurrentUser();
-    if (!currentUser) throw new Error("Your profile could not be loaded. Please sign in again.");
-    setUser(currentUser);
-    setData(formatProfileData(currentUser));
-    return currentUser;
+    setPageError("");
+    setErrorKind("");
+    if (!tokenStorage.getAccessToken()) {
+      setUser(null);
+      setData(null);
+      setErrorKind("auth");
+      setPageError("Please sign in to view your profile.");
+      return null;
+    }
+    try {
+      const currentUser = await authService.getCurrentUser({ throwOnError: true });
+      if (!currentUser) {
+        setUser(null);
+        setData(null);
+        setErrorKind("load");
+        setPageError("Your profile could not be loaded right now. Please try again.");
+        return null;
+      }
+      setUser(currentUser);
+      setData(formatProfileData(currentUser));
+      return currentUser;
+    } catch (err) {
+      const status = err?.status || err?.data?.statusCode;
+      const isAuthError = status === 401 || status === 403;
+      const isRateLimited = status === 429;
+      setUser(null);
+      setData(null);
+      setErrorKind(isAuthError ? "auth" : "load");
+      if (isAuthError) {
+        setPageError("Your session expired. Please sign in again.");
+      } else if (isRateLimited) {
+        setPageError("Too many requests right now. Please wait a moment and try again.");
+      } else {
+        setPageError(err?.message || "Your profile could not be loaded right now. Please try again.");
+      }
+      return null;
+    }
   }, []);
+
+  const handleRetryLoad = useCallback(async () => {
+    setLoading(true);
+    try {
+      await loadProfile();
+    } finally {
+      setLoading(false);
+    }
+  }, [loadProfile]);
 
   useEffect(() => {
     let isMounted = true;
-    loadProfile().catch((err) => {
-      if (isMounted) setPageError(err.message || "Failed to load your profile.");
-    }).finally(() => {
+    loadProfile().finally(() => {
       if (isMounted) setLoading(false);
     });
     return () => {
@@ -96,7 +136,11 @@ export default function StudentProfilePage() {
         {/* ──── Scrollable Content ──── */}
         <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
           <div className="max-w-[900px] mx-auto space-y-5">
-            {pageError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{pageError}</p>}
+            {pageError && data && (
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {pageError}
+              </p>
+            )}
             {loading ? (
               <div className="space-y-4">
                 <div className="h-44 bg-white rounded-2xl animate-pulse border border-gray-100" />
@@ -158,8 +202,42 @@ export default function StudentProfilePage() {
                 <ProjectsCard projects={data.projectsList} />
               </>
             ) : (
-              <div className="bg-white rounded-2xl border border-gray-100 p-12 text-center text-gray-500">
-                No profile found in database.
+              <div
+                role="alert"
+                className="bg-white rounded-2xl border border-gray-100 p-10 text-center space-y-3"
+              >
+                <p className="text-sm font-semibold text-gray-900">
+                  {errorKind === "auth" ? "Sign in required" : "Unable to load profile"}
+                </p>
+                <p className="text-xs text-gray-500 max-w-sm mx-auto">
+                  {pageError || "Your profile could not be loaded right now. Please try again."}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {errorKind === "auth" ? (
+                    <Link
+                      href="/login"
+                      className="inline-flex items-center px-4 py-2 rounded-xl bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs font-semibold transition-colors"
+                    >
+                      Sign In
+                    </Link>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleRetryLoad}
+                        className="inline-flex items-center px-4 py-2 rounded-xl bg-[#4B9C93] hover:bg-[#3d867e] text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                      <Link
+                        href="/login"
+                        className="inline-flex items-center px-4 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-semibold transition-colors"
+                      >
+                        Sign In
+                      </Link>
+                    </>
+                  )}
+                </div>
               </div>
             )}
           </div>
