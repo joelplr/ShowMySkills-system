@@ -233,6 +233,7 @@ export default function StudentLaunchpadPage() {
 
   const showToast = (msg) => {
     setToastMessage(msg);
+    setTimeout(() => setToastMessage(""), 3000);
   };
 
   const handleRecordClick = (itemId) => {
@@ -270,8 +271,6 @@ export default function StudentLaunchpadPage() {
         }
       })
       .catch(() => {});
-  };
-    setTimeout(() => setToastMessage(""), 3000);
   };
 
   const toggleBookmark = (id, title) => {
