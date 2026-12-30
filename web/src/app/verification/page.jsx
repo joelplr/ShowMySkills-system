@@ -559,7 +559,28 @@ export default function VerificationPage() {
                 </section>
 
                 {/* Submission / Resubmission Form */}
-                {canResubmit && !isProfileComplete && (
+                {canResubmit && !hasProfilePicture && (
+                  <section
+                    data-testid="verification-profile-picture-gate"
+                    className="bg-white rounded-2xl border border-amber-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      <h3 className="text-base font-bold text-gray-900">
+                        Profile Picture Required for Verification
+                      </h3>
+                      <p className="text-xs text-gray-600 mt-1">
+                        You need to upload your profile picture in Settings before verifying your profile.
+                      </p>
+                    </div>
+                    <Link
+                      href="/settings"
+                      className="inline-flex items-center justify-center rounded-xl bg-[#0F4C45] hover:bg-[#135D54] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors"
+                    >
+                      Add Profile Picture →
+                    </Link>
+                  </section>
+                )}
+                {canResubmit && hasProfilePicture && !isProfileComplete && (
                   <section
                     data-testid="verification-profile-incomplete-gate"
                     className="bg-white rounded-2xl border border-amber-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -577,27 +598,6 @@ export default function VerificationPage() {
                       className="inline-flex items-center justify-center rounded-xl bg-[#0F4C45] hover:bg-[#135D54] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors"
                     >
                       Complete Profile →
-                    </Link>
-                  </section>
-                )}
-                {canResubmit && isProfileComplete && !hasProfilePicture && (
-                  <section
-                    data-testid="verification-profile-picture-gate"
-                    className="bg-white rounded-2xl border border-amber-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div>
-                      <h3 className="text-base font-bold text-gray-900">
-                        Profile Picture Required for Verification
-                      </h3>
-                      <p className="text-xs text-gray-600 mt-1">
-                        Please add a profile picture in Settings before verifying your profile. You can keep 100% profile completion without one, but a profile picture is required for verification.
-                      </p>
-                    </div>
-                    <Link
-                      href="/settings"
-                      className="inline-flex items-center justify-center rounded-xl bg-[#0F4C45] hover:bg-[#135D54] px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap transition-colors"
-                    >
-                      Add Profile Picture →
                     </Link>
                   </section>
                 )}

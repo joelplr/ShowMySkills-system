@@ -37,7 +37,22 @@ import {
 } from "@/features/launchpad/launchpadFilters.mjs";
 
 // Reusable Company Logo Component
-function CompanyLogo({ logoType, companyName = "" }) {
+function CompanyLogo({ logoType, companyName = "", companyLogo = "" }) {
+  const [imgError, setImgError] = useState(false);
+
+  if (companyLogo && !imgError) {
+    return (
+      <div className="w-14 h-14 sm:w-[90px] sm:h-[90px] rounded-xl bg-white flex items-center justify-center p-2 border border-slate-200 shadow-xs shrink-0 overflow-hidden">
+        <img
+          src={companyLogo}
+          alt={companyName || "Company logo"}
+          onError={() => setImgError(true)}
+          className="w-full h-full object-contain"
+        />
+      </div>
+    );
+  }
+
   if (logoType === "visa") {
     return (
       <div className="w-14 h-14 sm:w-[90px] sm:h-[90px] rounded-xl bg-[#1A1F71] flex items-center justify-center p-2 border border-blue-900 shadow-xs shrink-0">
@@ -192,8 +207,13 @@ export default function StudentLaunchpadPage() {
           duration: item.duration || "",
           disciplines: Array.isArray(item.disciplines) ? item.disciplines : [],
           workMode: item.workMode || "",
-          clicks: item.clicks || (item.clickCount != null ? `${item.clickCount} clicks` : ""),
+          clickCount: typeof item.clickCount === "number" ? item.clickCount : 0,
+          clicks:
+            typeof item.clickCount === "number"
+              ? `${item.clickCount} ${item.clickCount === 1 ? "click" : "clicks"}`
+              : item.clicks || "0 clicks",
           logoType: item.logoType || "generic",
+          companyLogo: item.companyLogo || "",
           applyUrl: item.applyUrl,
           skills: item.skills || [],
           allSkills: item.allSkills || item.skills || [],
@@ -214,6 +234,43 @@ export default function StudentLaunchpadPage() {
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 3000);
+  };
+
+  const handleRecordClick = (itemId) => {
+    const formatClicks = (count) => `${count} ${count === 1 ? "click" : "clicks"}`;
+    setInternships((prev) =>
+      prev.map((entry) => {
+        if (entry.id !== itemId) return entry;
+        const nextCount = (entry.clickCount ?? 0) + 1;
+        return { ...entry, clickCount: nextCount, clicks: formatClicks(nextCount) };
+      })
+    );
+    setSelectedInternship((prev) => {
+      if (!prev || prev.id !== itemId) return prev;
+      const nextCount = (prev.clickCount ?? 0) + 1;
+      return { ...prev, clickCount: nextCount, clicks: formatClicks(nextCount) };
+    });
+
+    launchpadService
+      .recordClick(itemId)
+      .then((res) => {
+        const serverCount = res?.clicks;
+        if (typeof serverCount === "number") {
+          setInternships((prev) =>
+            prev.map((entry) =>
+              entry.id === itemId
+                ? { ...entry, clickCount: serverCount, clicks: formatClicks(serverCount) }
+                : entry
+            )
+          );
+          setSelectedInternship((prev) =>
+            prev && prev.id === itemId
+              ? { ...prev, clickCount: serverCount, clicks: formatClicks(serverCount) }
+              : prev
+          );
+        }
+      })
+      .catch(() => {});
   };
 
   const toggleBookmark = (id, title) => {
@@ -661,7 +718,11 @@ export default function StudentLaunchpadPage() {
                     <div className="flex items-start gap-3 sm:gap-5">
                       {/* Logo Group & Number of Clicks Badge */}
                       <div className="flex flex-col items-center gap-1.5 sm:gap-2 shrink-0">
-                        <CompanyLogo logoType={item.logoType} companyName={item.company} />
+                        <CompanyLogo
+                          logoType={item.logoType}
+                          companyName={item.company}
+                          companyLogo={item.companyLogo}
+                        />
                         <div className="h-5 px-1.5 sm:px-2 py-0.5 rounded-md bg-[#CCFBF1] flex items-center justify-center gap-1 whitespace-nowrap">
                           <MousePointerClick className="w-3 h-3 text-[#0D9488]" strokeWidth={2.2} />
                           <span className="text-[10px] font-bold text-[#0D9488] leading-none">
@@ -743,7 +804,7 @@ export default function StudentLaunchpadPage() {
                         href={item.applyUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => launchpadService.recordClick(item.id)}
+                        onClick={() => handleRecordClick(item.id)}
                         className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg border border-[#E2E8F0] bg-[#C5F1EC] hover:bg-[#b0eae3] text-xs font-semibold text-[#475569] hover:text-[#0F172A] flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
                       >
                         <span>Apply Now</span>
@@ -767,7 +828,11 @@ export default function StudentLaunchpadPage() {
                         className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-6 flex flex-col justify-between"
                       >
                         <div className="flex items-start gap-4">
-                          <CompanyLogo logoType={item.logoType} companyName={item.company} />
+                          <CompanyLogo
+                          logoType={item.logoType}
+                          companyName={item.company}
+                          companyLogo={item.companyLogo}
+                        />
                           <div className="flex-1 min-w-0 space-y-1.5">
                             <h3 className="text-base sm:text-[18px] font-semibold text-[#0F172A] truncate">
                               {item.position}
@@ -965,6 +1030,7 @@ export default function StudentLaunchpadPage() {
                   href={selectedInternship.applyUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => handleRecordClick(selectedInternship.id)}
                   className="px-5 py-2 bg-[#4B9C93] hover:bg-[#3d837b] text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
                 >
                   <span>Apply Now</span>

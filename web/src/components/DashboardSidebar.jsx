@@ -20,6 +20,7 @@ import {
   Award,
   ShieldCheck,
   LifeBuoy,
+  Info,
 } from "lucide-react";
 import { useSidebar } from "@/context/SidebarContext";
 import { getUserRole, useAuth } from "@/hooks/useAuth";
@@ -59,6 +60,7 @@ export default function DashboardSidebar() {
       { label: "Launchpad", href: "/launchpad", icon: Rocket },
     ];
     bottomNavItems = [
+      { label: "About", href: "/about", icon: Info },
       { label: "Help & Support", href: "/help", icon: HelpCircle },
     ];
   } else if (role === "company") {
@@ -70,6 +72,7 @@ export default function DashboardSidebar() {
       { label: "Chats", href: "/company/chats", icon: MessageSquare },
     ];
     bottomNavItems = [
+      { label: "About", href: "/about", icon: Info },
       { label: "Company Profile", href: "/company/profile", icon: Building2 },
       { label: "Settings", href: "/settings", icon: Settings },
       { label: "Help & Support", href: "/help", icon: HelpCircle },
@@ -83,6 +86,7 @@ export default function DashboardSidebar() {
       { label: "Chats", href: "/student/chats", icon: MessageSquare },
     ];
     bottomNavItems = [
+      { label: "About", href: "/about", icon: Info },
       { label: "College Profile", href: "/college/profile", icon: Building2 },
       { label: "Settings", href: "/settings", icon: Settings },
       { label: "Help & Support", href: "/help", icon: HelpCircle },
@@ -98,14 +102,15 @@ export default function DashboardSidebar() {
       { label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
     ];
     bottomNavItems = [
+      { label: "About", href: "/about", icon: Info },
       { label: "Settings", href: "/settings", icon: Settings },
     ];
   } else if (role === "ambassador") {
     topNavItems = [
       { label: "Launchpad Manager", href: "/ambassador/launchpad", icon: Rocket },
-      { label: "Student Portal", href: "/login?role=student", icon: Briefcase },
     ];
     bottomNavItems = [
+      { label: "About", href: "/about", icon: Info },
       { label: "Profile", href: "/profile", icon: User },
       { label: "Settings", href: "/settings", icon: Settings },
       { label: "Help & Support", href: "/help", icon: HelpCircle },
@@ -121,6 +126,7 @@ export default function DashboardSidebar() {
       { label: "Launchpad", href: "/student/launchpad", icon: Rocket },
     ];
     bottomNavItems = [
+      { label: "About", href: "/about", icon: Info },
       { label: "Profile", href: "/profile", icon: User },
       { label: "Settings", href: "/settings", icon: Settings },
       { label: "Help & Support", href: "/help", icon: HelpCircle },

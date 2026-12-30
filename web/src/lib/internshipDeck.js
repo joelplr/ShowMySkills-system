@@ -302,7 +302,7 @@ export function resolveKnownCompanyLogo(src = "", companyName = "", companyUsern
 // Convert backend internship fields into the card format.
 export function mapInternship(
   item,
-  { savedIds = new Set(), appliedIds = new Set(), acceptedIds = new Set() } = {}
+  { savedIds = new Set(), appliedIds = new Set(), acceptedIds = new Set(), rejectedIds = new Set() } = {}
 ) {
   if (!item) return null;
   const id = String(item._id || item.id || "");
@@ -342,6 +342,7 @@ export function mapInternship(
     isSaved: savedIds instanceof Set ? savedIds.has(id) : Boolean(item.isSaved),
     isApplied: appliedIds instanceof Set ? appliedIds.has(id) : Boolean(item.isApplied),
     isAccepted: acceptedIds instanceof Set ? acceptedIds.has(id) : Boolean(item.isAccepted),
+    isSkipped: rejectedIds instanceof Set ? rejectedIds.has(id) : Boolean(item.isSkipped),
     jobType: item.employmentType || "Internship",
     postedTime: item.createdAt
       ? new Date(item.createdAt).toLocaleDateString("en-IN")
@@ -408,6 +409,7 @@ export function extractStudentStatusSets(actions = [], applications = []) {
   const savedIds = new Set();
   const acceptedIds = new Set();
   const appliedIds = new Set();
+  const rejectedIds = new Set();
 
   if (Array.isArray(actions)) {
     for (const item of actions) {
@@ -418,6 +420,7 @@ export function extractStudentStatusSets(actions = [], applications = []) {
 
       if (item.saved === true) savedIds.add(String(id));
       if (item.decision === "accepted") acceptedIds.add(String(id));
+      if (item.decision === "rejected") rejectedIds.add(String(id));
     }
   }
 
@@ -430,7 +433,7 @@ export function extractStudentStatusSets(actions = [], applications = []) {
     }
   }
 
-  return { savedIds, acceptedIds, appliedIds };
+  return { savedIds, acceptedIds, appliedIds, rejectedIds };
 }
 
 /**
