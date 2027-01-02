@@ -156,15 +156,14 @@ export default function DashboardHeader({
       ? (user?.collegeProfile?.collegeName ? `Welcome back, ${user.collegeProfile.collegeName}` : (user?.name ? `Welcome back, ${user.name}` : "Welcome back"))
       : (user?.name ? `Welcome back, ${user.name}` : "Welcome back"));
 
-  const mobileGreetingName = !title
-    ? role === "company"
-      ? companyName
-      : role === "college"
-        ? user?.collegeProfile?.collegeName?.trim() || user?.name?.trim()
-        : role === "student"
-          ? user?.name?.trim()
-          : null
-    : null;
+  const mobileGreetingName =
+    !title && role && role !== "guest" && role !== "admin"
+      ? role === "company"
+        ? companyName
+        : role === "college"
+          ? user?.collegeProfile?.collegeName?.trim() || user?.name?.trim() || null
+          : user?.name?.trim() || null
+      : null;
 
   const displaySubtitle =
     subtitle !== undefined
@@ -213,6 +212,8 @@ export default function DashboardHeader({
             className={
               shortTitle
                 ? "text-sm sm:text-xl font-bold text-gray-900 leading-tight"
+                : mobileGreetingName
+                ? "text-xs min-[360px]:text-[13px] sm:text-xl font-bold text-gray-900 leading-tight sm:leading-snug sm:truncate"
                 : "text-[13px] sm:text-xl font-bold text-gray-900 leading-snug line-clamp-2 sm:line-clamp-none sm:truncate"
             }
           >
