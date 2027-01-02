@@ -275,3 +275,20 @@ test("guest discovery page lets guests accept/skip locally while save and detail
   assert.doesNotMatch(source, /id="guest-sync-banner"/);
   assert.doesNotMatch(source, /Import guest decisions to this account\?/);
 });
+
+test("mobile DashboardHeader prevents welcome truncation and deck buttons use Skip, Save, and Like labels", async () => {
+  const headerSource = await readFile(
+    new URL("../web/src/components/DashboardHeader.jsx", import.meta.url),
+    "utf8"
+  );
+  const deckSource = await readFile(
+    new URL("../web/src/app/internships/page.jsx", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(headerSource, /line-clamp-2 sm:line-clamp-none sm:truncate/);
+  assert.match(headerSource, /w-8 h-8 sm:w-9 sm:h-9/);
+  assert.match(deckSource, /id="action-skip"[\s\S]*?<span[^>]*>\s*Skip\s*<\/span>/);
+  assert.match(deckSource, /id="action-accept"[\s\S]*?filteredCards\[0\]\?\.isApplied \? "Applied" : "Like"/);
+  assert.doesNotMatch(deckSource, /filteredCards\[0\]\?\.isSkipped \? "Skipped" : "Skip"/);
+});

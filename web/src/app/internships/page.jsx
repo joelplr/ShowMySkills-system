@@ -1294,7 +1294,7 @@ export default function InternshipsPage() {
                     <X className="w-5 h-5 sm:w-5.5 sm:h-5.5" strokeWidth={2.5} />
                   </button>
                   <span className="text-[11px] sm:text-xs text-gray-500 font-medium">
-                    {filteredCards[0]?.isSkipped ? "Skipped" : "Skip"}
+                    Skip
                   </span>
                 </div>
 
@@ -1319,7 +1319,7 @@ export default function InternshipsPage() {
                   </span>
                 </div>
 
-                {/* Apply */}
+                {/* Like / Apply */}
                 <div className="flex flex-col items-center gap-1">
                   <button
                     id="action-accept"
@@ -1327,7 +1327,7 @@ export default function InternshipsPage() {
                     type="button"
                     onClick={() => triggerButtonSwipe("right")}
                     disabled={actionsDisabled || Boolean(filteredCards[0]?.isApplied)}
-                    aria-label={filteredCards[0]?.isApplied ? "Already applied" : "Apply to internship"}
+                    aria-label={filteredCards[0]?.isApplied ? "Already applied" : "Like internship"}
                     className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-white border-2 border-[#4B9C93] flex items-center justify-center text-[#4B9C93] shadow-md shadow-[#4B9C93]/10 transition-all duration-200 ${
                       actionsDisabled || filteredCards[0]?.isApplied
                         ? "opacity-40 cursor-not-allowed"
@@ -1337,7 +1337,7 @@ export default function InternshipsPage() {
                     <Check className="w-6 h-6 stroke-[2.5]" />
                   </button>
                   <span className="text-[11px] sm:text-xs text-gray-500 font-medium">
-                    {filteredCards[0]?.isApplied ? "Applied" : "Apply"}
+                    {filteredCards[0]?.isApplied ? "Applied" : "Like"}
                   </span>
                 </div>
               </div>
