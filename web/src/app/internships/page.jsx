@@ -121,7 +121,6 @@ export default function InternshipsPage() {
   const [buttonSwipeDirection, setButtonSwipeDirection] = useState(null);
   const [toastMessage, setToastMessage] = useState("");
   const [guestLoginBanner, setGuestLoginBanner] = useState(null);
-  const [guestSyncState, setGuestSyncState] = useState(null);
   const [studentEligibility, setStudentEligibility] = useState(null);
   const [studentAccessBanner, setStudentAccessBanner] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -438,10 +437,6 @@ export default function InternshipsPage() {
   const runGuestDecisionSync = useCallback(
     async ({ currentUserId, confirmed = false }) => {
       if (!currentUserId) return;
-      setGuestSyncState((prev) => ({
-        status: "syncing",
-        count: prev?.count || loadGuestDecisions().length,
-      }));
 
       const result = await syncGuestDecisionsToAccount({
         currentUserId,
@@ -453,29 +448,19 @@ export default function InternshipsPage() {
 
       if (result.status === "empty") {
         recordLastAccountId(currentUserId);
-        setGuestSyncState(null);
         return;
       }
 
       if (result.status === "needs_confirmation") {
-        setGuestSyncState({
-          status: "needs_confirmation",
-          count: result.decisions.length,
-          lastAccountId: result.lastAccountId,
-        });
+        clearGuestDecisions();
+        recordLastAccountId(currentUserId);
         return;
       }
 
       if (result.status === "error") {
-        setGuestSyncState({
-          status: "error",
-          count: result.remaining.length,
-          error: result.error,
-        });
         return;
       }
 
-      setGuestSyncState(null);
       if (result.eligibility) {
         setStudentEligibility(result.eligibility);
       }
@@ -498,7 +483,6 @@ export default function InternshipsPage() {
 
     if (!currentUserId || !token) {
       guestSyncAttemptedRef.current = null;
-      setGuestSyncState(null);
       return;
     }
 
@@ -514,28 +498,11 @@ export default function InternshipsPage() {
     const pending = loadGuestDecisions();
     if (pending.length === 0) {
       recordLastAccountId(currentUserId);
-      setGuestSyncState(null);
       return;
     }
 
     runGuestDecisionSync({ currentUserId, confirmed: false });
   }, [authResolved, authUser, runGuestDecisionSync]);
-
-  const handleConfirmGuestSync = () => {
-    const currentUserId = String(authUser?.id || authUser?._id || "").trim();
-    if (!currentUserId) return;
-    runGuestDecisionSync({ currentUserId, confirmed: true });
-  };
-
-  const handleDiscardGuestDecisions = () => {
-    const currentUserId = String(authUser?.id || authUser?._id || "").trim();
-    clearGuestDecisions();
-    if (currentUserId) {
-      recordLastAccountId(currentUserId);
-    }
-    setGuestSyncState(null);
-    showToast("Discarded unsynced guest decisions.");
-  };
 
   const effectiveStudentEligibility =
     studentEligibility || deriveStudentEligibilityFromUser(authUser);
@@ -962,53 +929,6 @@ export default function InternshipsPage() {
                 </motion.div>
               )}
             </AnimatePresence>
-            {guestSyncState && (guestSyncState.status === "needs_confirmation" || guestSyncState.status === "error") && (
-              <div
-                id="guest-sync-banner"
-                data-testid="guest-sync-banner"
-                role="alert"
-                className={`mb-3 w-full rounded-2xl border px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-                  guestSyncState.status === "error"
-                    ? "border-red-200 bg-red-50 text-red-950"
-                    : "border-teal-200 bg-teal-50 text-teal-950"
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-bold">
-                    {guestSyncState.status === "error"
-                      ? "Couldn’t sync your guest decisions"
-                      : "Import guest decisions to this account?"}
-                  </p>
-                  <p className="text-[11px] sm:text-xs mt-0.5 leading-relaxed opacity-90">
-                    {guestSyncState.status === "error"
-                      ? `${guestSyncState.count} decision${guestSyncState.count === 1 ? "" : "s"} remain safely saved in this browser. ${guestSyncState.error || "Please retry."}`
-                      : `This browser has ${guestSyncState.count} accept/skip decision${guestSyncState.count === 1 ? "" : "s"} from before you signed in. Because a different account used this browser earlier, confirm before importing them into your history.`}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="guest-sync-discard-btn"
-                    onClick={handleDiscardGuestDecisions}
-                    className="rounded-xl border border-current/20 bg-white/80 hover:bg-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    Discard
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="guest-sync-confirm-btn"
-                    onClick={handleConfirmGuestSync}
-                    className={`rounded-xl px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer ${
-                      guestSyncState.status === "error"
-                        ? "bg-red-700 hover:bg-red-800"
-                        : "bg-[#0F4C45] hover:bg-[#135D54]"
-                    }`}
-                  >
-                    {guestSyncState.status === "error" ? "Retry Sync" : "Import Decisions"}
-                  </button>
-                </div>
-              </div>
-            )}
             {authResolved &&
               authUser?.role === "student" &&
               studentProfileCompletion < 100 &&

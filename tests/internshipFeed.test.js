@@ -259,10 +259,10 @@ test("guest discovery page lets guests accept/skip locally while save and detail
   assert.match(source, /setToastMessage\(""\);\s*setGuestLoginBanner\(prompt\);/);
 
   // Guard checks happen before setButtonSwipeDirection or saveInternshipAction
-  const buttonHandlerIndex = source.indexOf("const triggerButtonSwipe = async (direction) =>");
-  const guestBranchIndex = source.indexOf("if (!tokenStorage.getAccessToken()) {", buttonHandlerIndex);
-  const swipeAnimIndex = source.indexOf("setButtonSwipeDirection(direction);", buttonHandlerIndex);
-  assert.ok(buttonHandlerIndex > -1 && guestBranchIndex > buttonHandlerIndex && guestBranchIndex < swipeAnimIndex);
+  const deckActionIndex = source.indexOf("const performDeckAction = async (activeCard, direction");
+  const guestBranchIndex = source.indexOf("if (!tokenStorage.getAccessToken()) {", deckActionIndex);
+  const swipeAnimIndex = source.indexOf("setButtonSwipeDirection(direction);", deckActionIndex);
+  assert.ok(deckActionIndex > -1 && guestBranchIndex > deckActionIndex && guestBranchIndex < swipeAnimIndex);
 
   // Banner markup: top of page, wide (w-full inside max-w-3xl), accessible alert, clickable to /login, dismissible
   assert.match(source, /id="guest-login-banner"/);
@@ -272,5 +272,6 @@ test("guest discovery page lets guests accept/skip locally while save and detail
   assert.match(source, /<Link[\s\S]*href=\{guestLoginBanner\.loginPath \|\| "\/login"\}/);
   assert.match(source, /aria-label="Dismiss login reminder"/);
   assert.match(source, /setGuestLoginBanner\(null\);/);
-  assert.match(source, /id="guest-sync-banner"/);
+  assert.doesNotMatch(source, /id="guest-sync-banner"/);
+  assert.doesNotMatch(source, /Import guest decisions to this account\?/);
 });
