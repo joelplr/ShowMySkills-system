@@ -248,7 +248,7 @@ function OverlapSection({
       ref={sectionRef}
       className={`${
         isSnappedTop ? "rounded-t-none" : "rounded-t-[36px] sm:rounded-t-[60px]"
-      } transition-[border-radius] duration-300 -mt-6 sm:-mt-8 sticky top-0 min-h-[100dvh] flex flex-col justify-center ${zIndexClass} shadow-[0_-12px_40px_rgba(15,23,42,0.08)] snap-start shrink-0 ${className}`}
+      } transition-[border-radius] duration-300 -mt-6 sm:-mt-8 sticky top-0 min-h-[100dvh] flex flex-col justify-center ${zIndexClass} shadow-[0_-12px_40px_rgba(15,23,42,0.08)] snap-start snap-always shrink-0 ${className}`}
     >
       {children}
     </section>
@@ -279,14 +279,75 @@ export default function AboutClient({ initialContributors = [] }) {
 
   const scrollLockRef = useRef(false);
   const currentSectionRef = useRef(0);
+  const touchScrollRef = useRef({
+    active: false,
+    startX: 0,
+    startY: 0,
+    lastY: 0,
+    startIdx: 0,
+    isHorizontal: false,
+    intercepted: false,
+    dir: 0,
+  });
 
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return undefined;
+
+    const getSections = () => Array.from(el.querySelectorAll("[data-snap-section]"));
+    const getSectionTargetTop = (sections, idx) => {
+      const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (idx <= 0) return 0;
+      if (idx >= sections.length - 1) return maxTop;
+      return Math.min(maxTop, sections[idx].offsetTop);
+    };
+    const getCurrentSectionIndex = (sections) => {
+      const top = el.scrollTop;
+      let active = 0;
+      for (let i = 0; i < sections.length; i += 1) {
+        if (getSectionTargetTop(sections, i) <= top + 40) {
+          active = i;
+        }
+      }
+      return active;
+    };
+    const scrollToSectionIndex = (sections, targetIdx, durationMs = 600) => {
+      const clamped = Math.max(0, Math.min(sections.length - 1, targetIdx));
+      scrollLockRef.current = true;
+      currentSectionRef.current = clamped;
+      el.scrollTo({
+        top: getSectionTargetTop(sections, clamped),
+        behavior: "smooth",
+      });
+      window.setTimeout(() => {
+        scrollLockRef.current = false;
+      }, durationMs);
+    };
+
     const onScroll = () => {
       setIsScrolledPastHero(el.scrollTop >= window.innerHeight - 64);
       const vh = window.innerHeight || 800;
       currentSectionRef.current = Math.round(el.scrollTop / vh);
+
+      const touch = touchScrollRef.current;
+      if (touch.clampActive && !scrollLockRef.current) {
+        const sections = getSections();
+        if (touch.dir > 0) {
+          const maxAllowedIdx = Math.min(sections.length - 1, touch.startIdx + 1);
+          const maxAllowedTop = getSectionTargetTop(sections, maxAllowedIdx);
+          if (el.scrollTop > maxAllowedTop + 8) {
+            touch.clampActive = false;
+            scrollToSectionIndex(sections, maxAllowedIdx, 550);
+          }
+        } else if (touch.dir < 0) {
+          const minAllowedIdx = Math.max(0, touch.startIdx - 1);
+          const minAllowedTop = getSectionTargetTop(sections, minAllowedIdx);
+          if (el.scrollTop < minAllowedTop - 8) {
+            touch.clampActive = false;
+            scrollToSectionIndex(sections, minAllowedIdx, 550);
+          }
+        }
+      }
     };
     onScroll();
     el.addEventListener("scroll", onScroll, { passive: true });
@@ -296,7 +357,7 @@ export default function AboutClient({ initialContributors = [] }) {
       e.preventDefault();
       if (scrollLockRef.current) return;
 
-      const sections = Array.from(el.querySelectorAll("[data-snap-section]"));
+      const sections = getSections();
       if (!sections.length) return;
 
       const dir = e.deltaY > 0 ? 1 : -1;
@@ -314,10 +375,107 @@ export default function AboutClient({ initialContributors = [] }) {
       }, 650);
     };
 
+    const onTouchStart = (e) => {
+      if (e.touches.length !== 1) return;
+      const sections = getSections();
+      const startIdx = getCurrentSectionIndex(sections);
+      touchScrollRef.current = {
+        active: true,
+        startX: e.touches[0].clientX,
+        startY: e.touches[0].clientY,
+        lastY: e.touches[0].clientY,
+        startIdx,
+        isHorizontal: false,
+        intercepted: false,
+        clampActive: false,
+        dir: 0,
+      };
+    };
+
+    const onTouchMove = (e) => {
+      const touchState = touchScrollRef.current;
+      if (!touchState.active || touchState.isHorizontal || e.touches.length !== 1) return;
+
+      const currentX = e.touches[0].clientX;
+      const currentY = e.touches[0].clientY;
+      touchState.lastY = currentY;
+
+      const dx = currentX - touchState.startX;
+      const dy = currentY - touchState.startY;
+
+      if (!touchState.intercepted && Math.abs(dx) > Math.abs(dy) + 6 && Math.abs(dx) > 8) {
+        touchState.isHorizontal = true;
+        return;
+      }
+
+      if (Math.abs(dy) < 10) return;
+
+      const dir = dy < 0 ? 1 : -1;
+      touchState.dir = dir;
+
+      if (scrollLockRef.current) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+
+      const sections = getSections();
+      const section = sections[touchState.startIdx];
+      if (!section) return;
+
+      const sectionTop = getSectionTargetTop(sections, touchState.startIdx);
+      const sectionHeight = section.offsetHeight || el.clientHeight;
+      const isTallSection = sectionHeight > el.clientHeight + 24;
+      const atEdgeForDirection =
+        !isTallSection ||
+        (dir > 0 && el.scrollTop + el.clientHeight >= sectionTop + sectionHeight - 24) ||
+        (dir < 0 && el.scrollTop <= sectionTop + 24);
+
+      if (atEdgeForDirection) {
+        touchState.intercepted = true;
+        if (e.cancelable) e.preventDefault();
+      } else {
+        touchState.clampActive = true;
+      }
+    };
+
+    const onTouchEnd = (e) => {
+      const touchState = touchScrollRef.current;
+      if (!touchState.active) return;
+      touchState.active = false;
+
+      if (touchState.isHorizontal) return;
+
+      const endY = e.changedTouches?.[0]?.clientY ?? touchState.lastY;
+      const dy = endY - touchState.startY;
+      if (Math.abs(dy) < 28) return;
+
+      const dir = dy < 0 ? 1 : -1;
+      touchState.dir = dir;
+
+      if (touchState.intercepted && !scrollLockRef.current) {
+        const sections = getSections();
+        if (!sections.length) return;
+        const nextIdx = Math.max(0, Math.min(sections.length - 1, touchState.startIdx + dir));
+        if (nextIdx !== touchState.startIdx) {
+          scrollToSectionIndex(sections, nextIdx, 550);
+        }
+      } else if (touchState.clampActive) {
+        window.setTimeout(() => {
+          touchScrollRef.current.clampActive = false;
+        }, 700);
+      }
+    };
+
     el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
     return () => {
       el.removeEventListener("scroll", onScroll);
       el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
     };
   }, []);
 
@@ -470,7 +628,7 @@ export default function AboutClient({ initialContributors = [] }) {
       </header>
 
       {/* ──── First Screen: Hero (Fits Single 100dvh Viewport, Sticky Behind Section 1) ──── */}
-      <div data-snap-section="true" className="sticky top-0 min-h-[100dvh] z-0 flex flex-col justify-center snap-start pt-16 sm:pt-20 pb-10 lg:pb-12 shrink-0">
+      <div data-snap-section="true" className="sticky top-0 min-h-[100dvh] z-0 flex flex-col justify-center snap-start snap-always pt-16 sm:pt-20 pb-10 lg:pb-12 shrink-0">
 
       {/* ──── Hero Section ──── */}
       <section className="w-full max-w-4xl mx-auto px-4 sm:px-6 my-auto py-2 sm:py-4 flex flex-col items-center text-center">
@@ -1038,7 +1196,7 @@ export default function AboutClient({ initialContributors = [] }) {
       </OverlapSection>
 
       {/* ──── Footer (Overlapping) ──── */}
-      <footer data-snap-section="true" className="relative z-[80] bg-white rounded-t-[28px] sm:rounded-t-[40px] -mt-6 border-t border-gray-100 shadow-[0_-10px_30px_rgba(15,23,42,0.06)] py-4 sm:py-5 px-4 sm:px-8 text-center mt-auto snap-end shrink-0">
+      <footer data-snap-section="true" className="relative z-[80] bg-white rounded-t-[28px] sm:rounded-t-[40px] -mt-6 border-t border-gray-100 shadow-[0_-10px_30px_rgba(15,23,42,0.06)] py-4 sm:py-5 px-4 sm:px-8 text-center mt-auto snap-end snap-always shrink-0">
         <div className="max-w-6xl mx-auto flex flex-col items-center">
           <Link href="/" className="inline-block group mb-1.5">
             <img
@@ -1057,7 +1215,7 @@ export default function AboutClient({ initialContributors = [] }) {
               href="https://xyphx.com"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#4B9C93] hover:underline font-semibold"
+              className="text-[#9810FA] hover:text-[#7E22CE] hover:underline font-semibold"
             >
               XyphX
             </a>
