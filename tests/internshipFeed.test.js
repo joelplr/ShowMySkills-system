@@ -160,6 +160,37 @@ test("horizontal swipe thresholds support both touch and mouse drag input", () =
   assert.equal(getSwipeDirection(80, 100), null);
 });
 
+test("upward swipe saves while preserving left/right dominance and ignoring downward drag", () => {
+  assert.equal(getSwipeDirection(0, 0, -90, 0), "save");
+  assert.equal(getSwipeDirection(0, 0, -10, -400), "save");
+  assert.equal(getSwipeDirection(20, 40, -110, -300), "save");
+  assert.equal(getSwipeDirection(120, 300, -30, -50), "right");
+  assert.equal(getSwipeDirection(-120, -300, -30, -50), "left");
+  assert.equal(getSwipeDirection(0, 0, 140, 500), null);
+  assert.equal(getSwipeDirection(10, 20, -40, -120), null);
+});
+
+test("InternshipCard and discovery deck configure smooth axis-locked swipes and exit animations", async () => {
+  const cardSource = await readFile(
+    new URL("../web/src/features/internships/InternshipCard.jsx", import.meta.url),
+    "utf8"
+  );
+  const pageSource = await readFile(
+    new URL("../web/src/app/internships/page.jsx", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(cardSource, /drag=\{isTopCard && !swipeDirection\}/);
+  assert.match(cardSource, /\bdragDirectionLock\b/);
+  assert.match(cardSource, /dragMomentum=\{false\}/);
+  assert.match(cardSource, /dragElastic=\{\{\s*left:\s*0\.75,\s*right:\s*0\.75,\s*top:\s*0\.75,\s*bottom:\s*0\.08\s*\}\}/);
+  assert.match(cardSource, /info\.offset\.x,\s*info\.velocity\.x,\s*info\.offset\.y,\s*info\.velocity\.y/);
+  assert.match(cardSource, /saveStampOpacity/);
+  assert.match(cardSource, /skillsTouchMovedRef/);
+  assert.match(pageSource, /<AnimatePresence[\s\S]*custom=\{buttonSwipeDirection\}[\s\S]*onExitComplete=/);
+  assert.match(pageSource, /const handleCardSwipe = async \(direction\) => \{[\s\S]*animateSwipe:\s*true/);
+});
+
 test("guest internship actions require login without proceeding and point to /login", () => {
   assert.equal(GUEST_LOGIN_PATH, "/login");
   assert.equal(requiresGuestLogin(""), true);

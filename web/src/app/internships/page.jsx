@@ -132,6 +132,7 @@ export default function InternshipsPage() {
   const requestedPages = useRef(createPageRequestRegistry());
   const activeFeed = useRef({});
   const guestSyncAttemptedRef = useRef(null);
+  const swipingCardIdRef = useRef(null);
   const mounted = useRef(true);
 
   // Reject confirmation dialog for currently saved internships
@@ -648,6 +649,8 @@ export default function InternshipsPage() {
 
     if (!tokenStorage.getAccessToken()) {
       if (isGuestDecisionAction(action)) {
+        swipingCardIdRef.current = activeCard.id;
+        setButtonSwipeDirection(direction);
         saveGuestDecision(activeCard.id, action);
         const guestMessages = {
           right: `Saved interest in ${activeCard.roleTitle} — sign in to sync`,
@@ -676,7 +679,9 @@ export default function InternshipsPage() {
       return;
     }
 
+    let removedFromDeck = false;
     if (animateSwipe) {
+      swipingCardIdRef.current = activeCard.id;
       setButtonSwipeDirection(direction);
     }
 
@@ -726,6 +731,7 @@ export default function InternshipsPage() {
         showToast(messages[direction]);
       }
 
+      removedFromDeck = true;
       setCards((previousCards) =>
         previousCards.filter((card) => card.id !== activeCard.id)
       );
@@ -734,18 +740,19 @@ export default function InternshipsPage() {
       if (handleStudentEligibilityError(error, gateAction)) return;
       showToast(error.message || "Unable to complete internship action.");
     } finally {
-      if (animateSwipe) {
+      if (animateSwipe && !removedFromDeck) {
+        swipingCardIdRef.current = null;
         setButtonSwipeDirection(null);
       }
     }
   };
 
-  // Persist card swipes before removing cards from the current deck.
+  // Persist card swipes and keep directional exit animation smooth.
   const handleCardSwipe = async (direction) => {
     if (buttonSwipeDirection || rejectConfirmCard || isRejectingSaved) return;
     const activeCard = filteredCards[0];
     if (!activeCard) return;
-    await performDeckAction(activeCard, direction, { animateSwipe: false });
+    await performDeckAction(activeCard, direction, { animateSwipe: true });
   };
 
   // Persist button actions and keep the existing swipe animation.
@@ -763,6 +770,18 @@ export default function InternshipsPage() {
     const activeCard = filteredCards[0];
     await performDeckAction(activeCard, direction, { animateSwipe: true });
   };
+
+  // Ensure directional exit state clears promptly after card removal even under reduced motion.
+  useEffect(() => {
+    if (!buttonSwipeDirection || !swipingCardIdRef.current) return undefined;
+    if (filteredCards[0]?.id === swipingCardIdRef.current) return undefined;
+
+    const timer = window.setTimeout(() => {
+      swipingCardIdRef.current = null;
+      setButtonSwipeDirection(null);
+    }, 360);
+    return () => window.clearTimeout(timer);
+  }, [buttonSwipeDirection, filteredCards]);
 
   // Dialog actions for rejecting a saved internship
   const handleKeepSaved = () => {
@@ -855,10 +874,10 @@ export default function InternshipsPage() {
     isRejectingSaved;
 
   return (
-    <div className="h-screen bg-[#F7F9F9] flex overflow-hidden">
+    <div className="h-dvh bg-[#F7F9F9] flex overflow-hidden">
       <DashboardSidebar />
 
-      <div className="flex-1 md:ml-[220px] ml-0 flex flex-col h-screen overflow-hidden relative">
+      <div className="flex-1 md:ml-[220px] ml-0 flex flex-col h-dvh overflow-hidden relative">
         <DashboardHeader />
         <StudentVerificationReminderModal
           isOpen={Boolean(studentAccessBanner)}
@@ -885,7 +904,7 @@ export default function InternshipsPage() {
           )}
         </AnimatePresence>
 
-        <main className="flex-1 flex flex-col items-center px-4 sm:px-6 py-0 overflow-y-auto min-h-0">
+        <main className="flex-1 flex flex-col items-center px-4 sm:px-6 py-0 overflow-y-auto overflow-x-hidden min-h-0">
           {/* ──── Search Bar & Filter Button (Sticky) ──── */}
           <div className="sticky top-0 z-20 bg-[#F7F9F9] pt-3 sm:pt-4 pb-2 sm:pb-3 w-full max-w-3xl mx-auto shrink-0">
             <AnimatePresence>
@@ -1247,7 +1266,7 @@ export default function InternshipsPage() {
           {activeTab === "Internships" ? (
             <div className="w-full flex flex-col items-center justify-start sm:justify-center my-auto py-2 shrink-0 min-h-0">
               {/* Internship Swipe Deck */}
-              <div className="relative w-full max-w-[360px] sm:max-w-[400px] md:max-w-[430px] lg:max-w-[450px] h-[410px] sm:h-[420px] md:h-[440px] max-h-[calc(100vh-230px)] mb-3 sm:mb-5 flex items-center justify-center shrink-0">
+              <div className="relative w-full max-w-[360px] sm:max-w-[400px] md:max-w-[430px] lg:max-w-[450px] h-[410px] sm:h-[420px] md:h-[440px] max-h-[calc(100dvh-230px)] mb-3 sm:mb-5 flex items-center justify-center shrink-0">
                 {loadMoreError && !loading && !loadingMore && (
                   <button type="button" onClick={loadMoreInternships}
                     className="mb-3 text-xs font-semibold text-[#4B9C93] underline">
@@ -1273,7 +1292,13 @@ export default function InternshipsPage() {
                     </button>
                   </div>
                 ) : filteredCards.length > 0 ? (
-                  <AnimatePresence>
+                  <AnimatePresence
+                    custom={buttonSwipeDirection}
+                    onExitComplete={() => {
+                      swipingCardIdRef.current = null;
+                      setButtonSwipeDirection(null);
+                    }}
+                  >
                     {filteredCards.slice(0, 3).map((internship, index) => (
                       <InternshipCard
                         key={internship.id}
