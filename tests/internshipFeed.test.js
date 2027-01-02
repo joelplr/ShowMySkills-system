@@ -286,7 +286,8 @@ test("mobile DashboardHeader prevents welcome truncation and deck buttons use Sk
     "utf8"
   );
 
-  assert.match(headerSource, /line-clamp-2 sm:line-clamp-none sm:truncate/);
+  assert.match(headerSource, /<span className="block whitespace-nowrap sm:hidden">Welcome back,<\/span>/);
+  assert.match(headerSource, /<span className="block whitespace-nowrap sm:hidden">\{mobileGreetingName\}<\/span>/);
   assert.match(headerSource, /w-8 h-8 sm:w-9 sm:h-9/);
   assert.match(deckSource, /id="action-skip"[\s\S]*?<span[^>]*>\s*Skip\s*<\/span>/);
   assert.match(deckSource, /id="action-accept"[\s\S]*?filteredCards\[0\]\?\.isApplied \? "Applied" : "Like"/);

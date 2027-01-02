@@ -156,6 +156,16 @@ export default function DashboardHeader({
       ? (user?.collegeProfile?.collegeName ? `Welcome back, ${user.collegeProfile.collegeName}` : (user?.name ? `Welcome back, ${user.name}` : "Welcome back"))
       : (user?.name ? `Welcome back, ${user.name}` : "Welcome back"));
 
+  const mobileGreetingName = !title
+    ? role === "company"
+      ? companyName
+      : role === "college"
+        ? user?.collegeProfile?.collegeName?.trim() || user?.name?.trim()
+        : role === "student"
+          ? user?.name?.trim()
+          : null
+    : null;
+
   const displaySubtitle =
     subtitle !== undefined
       ? subtitle
@@ -210,6 +220,12 @@ export default function DashboardHeader({
               <>
                 <span className="line-clamp-2 lg:hidden">{shortTitle}</span>
                 <span className="hidden lg:block lg:truncate">{displayTitle}</span>
+              </>
+            ) : mobileGreetingName ? (
+              <>
+                <span className="block whitespace-nowrap sm:hidden">Welcome back,</span>
+                <span className="block whitespace-nowrap sm:hidden">{mobileGreetingName}</span>
+                <span className="hidden sm:block sm:truncate">{displayTitle}</span>
               </>
             ) : (
               displayTitle
