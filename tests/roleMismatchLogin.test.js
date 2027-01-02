@@ -497,4 +497,9 @@ test('11. Frontend login page prevents pre-hydration reset, guards duplicate sub
   assert.match(useAuthSource, /case "company":\s*return "\/company\/dashboard";/);
   assert.match(useAuthSource, /case "college":\s*return "\/college\/dashboard";/);
   assert.match(useAuthSource, /case "admin":\s*return "\/admin\/dashboard";/);
+
+  assert.match(loginSource, /grid grid-cols-2[\s\S]*sm:inline-flex/);
+  for (const label of ['Student', 'Company', 'Ambassador', 'Admin']) {
+    assert.ok(loginSource.includes(`"${label}"`), `Login role selector must include ${label}`);
+  }
 });

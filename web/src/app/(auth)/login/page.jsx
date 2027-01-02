@@ -164,56 +164,35 @@ function LoginFormContent() {
 
       {/* ──── Right Side: Floating White Form Card ──── */}
       <div className="w-full lg:w-[620px] min-h-[540px] lg:min-h-[560px] rounded-[28px] sm:rounded-[36px] bg-white shadow-[16px_20px_50px_rgba(0,0,0,0.18)] p-6 sm:p-7 lg:px-9 lg:py-7 relative flex flex-col z-20">
-        {/* Top Header Row with Back Button & Role Switcher */}
-        <div className="flex items-center justify-between gap-4 mb-3">
-
-
-          {/* Role Switcher Pill Tabs */}
-          <div className="flex flex-wrap items-center gap-1 bg-gray-100/80 p-1 rounded-2xl sm:rounded-full text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => handleRoleChange("student")}
-              className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
-                activeRole === "student"
-                  ? "bg-[#4B9C93] text-white shadow-xs font-bold"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Student
-            </button>
-            <button
-              type="button"
-              onClick={() => handleRoleChange("company")}
-              className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
-                activeRole === "company"
-                  ? "bg-[#4B9C93] text-white shadow-xs font-bold"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Company
-            </button>
-            <button
-              type="button"
-              onClick={() => handleRoleChange("ambassador")}
-              className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
-                activeRole === "ambassador"
-                  ? "bg-[#4B9C93] text-white shadow-xs font-bold"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Ambassador
-            </button>
-            <button
-              type="button"
-              onClick={() => handleRoleChange("admin")}
-              className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
-                activeRole === "admin"
-                  ? "bg-[#4B9C93] text-white shadow-xs font-bold"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              Admin
-            </button>
+        {/* Top Header Row with Role Switcher */}
+        <div className="mb-4 sm:mb-3 flex items-center justify-between gap-4">
+          {/* Role Switcher Pill Tabs: 2x2 grid on mobile, inline pills on desktop */}
+          <div
+            role="tablist"
+            aria-label="Select account role"
+            className="grid grid-cols-2 gap-1.5 w-full sm:w-auto sm:inline-flex sm:items-center sm:gap-1 bg-gray-100/80 p-1.5 sm:p-1 rounded-2xl sm:rounded-full text-xs font-semibold"
+          >
+            {[
+              ["student", "Student"],
+              ["company", "Company"],
+              ["ambassador", "Ambassador"],
+              ["admin", "Admin"],
+            ].map(([roleKey, label]) => (
+              <button
+                key={roleKey}
+                type="button"
+                role="tab"
+                aria-selected={activeRole === roleKey}
+                onClick={() => handleRoleChange(roleKey)}
+                className={`w-full sm:w-auto px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-xl sm:rounded-full text-center whitespace-nowrap transition-all cursor-pointer ${
+                  activeRole === roleKey
+                    ? "bg-[#4B9C93] text-white shadow-xs font-bold"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
