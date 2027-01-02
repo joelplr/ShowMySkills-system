@@ -276,6 +276,7 @@ export default function AboutClient({ initialContributors = [] }) {
   const cap2TrackRef = useRef(null);
   const scrollContainerRef = useRef(null);
   const [isScrolledPastHero, setIsScrolledPastHero] = useState(false);
+  const [isFinalSectionReached, setIsFinalSectionReached] = useState(false);
 
   const scrollLockRef = useRef(false);
   const currentSectionRef = useRef(0);
@@ -326,6 +327,12 @@ export default function AboutClient({ initialContributors = [] }) {
 
     const onScroll = () => {
       setIsScrolledPastHero(el.scrollTop >= window.innerHeight - 64);
+      const finalSection = el.querySelector("#about-final-section");
+      const reachedFinal = finalSection
+        ? finalSection.getBoundingClientRect().top <= 96 ||
+          el.scrollTop + el.clientHeight >= el.scrollHeight - 24
+        : el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
+      setIsFinalSectionReached(reachedFinal);
       const vh = window.innerHeight || 800;
       currentSectionRef.current = Math.round(el.scrollTop / vh);
 
@@ -552,7 +559,12 @@ export default function AboutClient({ initialContributors = [] }) {
     >
       {/* ──── Top Public Header Bar (Always on Top, Transparent Background) ──── */}
       <header
-        className="fixed top-0 left-0 right-0 z-[100] w-full px-4 sm:px-8 md:px-12 py-3 sm:py-3.5 flex items-center justify-between gap-2 bg-transparent transition-colors duration-300"
+        aria-hidden={isFinalSectionReached}
+        className={`fixed top-0 left-0 right-0 z-[100] w-full px-4 sm:px-8 md:px-12 py-3 sm:py-3.5 flex items-center justify-between gap-2 bg-transparent transition-all duration-300 ${
+          isFinalSectionReached
+            ? "opacity-0 -translate-y-4 pointer-events-none"
+            : "opacity-100 translate-y-0"
+        }`}
       >
         <Link href="/" className="flex items-center gap-2 shrink-0">
           <img
@@ -1074,9 +1086,10 @@ export default function AboutClient({ initialContributors = [] }) {
 
       {/* ──── Section 5: Powered by XyphX ──── */}
       <OverlapSection
+        id="about-final-section"
         scrollContainerRef={scrollContainerRef}
         zIndexClass="z-50"
-        className="bg-[#F7F9F9] py-8 sm:py-12 px-4 sm:px-8 md:px-12 lg:px-20 border-b border-gray-200"
+        className="bg-[#F7F9F9] pt-8 sm:pt-12 pb-16 sm:pb-20 px-4 sm:px-8 md:px-12 lg:px-20 border-b border-gray-200"
       >
         <motion.div
           initial={{ opacity: 0, y: 24 }}
