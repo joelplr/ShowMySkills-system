@@ -402,12 +402,13 @@ export default function AboutClient({ initialContributors = [] }) {
             alt="ShowMySkills Logo"
             className="w-7 h-7 sm:w-9 sm:h-9 object-contain"
           />
-          <span
-            className={`font-bold text-base sm:text-xl tracking-tight transition-colors duration-300 ${
-              isScrolledPastHero ? "text-[#0F172A]" : "text-white"
-            }`}
-          >
-            ShowMySkills
+          <span className="font-bold text-base sm:text-xl tracking-tight transition-colors duration-300">
+            <span className={isScrolledPastHero ? "text-[#0F172A]" : "text-white"}>
+              Show
+            </span>
+            <span className={isScrolledPastHero ? "text-[#4B9C93]" : "text-[#CCFBF1]"}>
+              MySkills
+            </span>
           </span>
         </Link>
 
