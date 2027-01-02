@@ -80,6 +80,7 @@ function LoginFormContent() {
   const emailInputRef = useRef(null);
   const passwordInputRef = useRef(null);
   const roleSwitcherRef = useRef(null);
+  const measureRowRef = useRef(null);
 
   useEffect(() => {
     setIsHydrated(true);
@@ -96,23 +97,50 @@ function LoginFormContent() {
 
   useEffect(() => {
     const element = roleSwitcherRef.current;
-    if (!element) return;
+    const measureRow = measureRowRef.current;
+    if (!element || !measureRow) return;
 
+    let frameId = null;
     const updateLayout = () => {
-      // Four short labels need about 280px. When the actual form is narrower,
-      // use equal icon targets and expose the selected role name below.
-      setIsCompactRoleSelector(element.clientWidth < 280);
+      const availableWidth = element.clientWidth;
+      const requiredWidth = Math.max(
+        measureRow.scrollWidth,
+        Math.ceil(measureRow.getBoundingClientRect().width)
+      );
+      if (availableWidth > 0 && requiredWidth > 0) {
+        setIsCompactRoleSelector(requiredWidth > availableWidth);
+      }
     };
 
-    updateLayout();
+    const scheduleUpdate = () => {
+      updateLayout();
+      if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        window.cancelAnimationFrame(frameId);
+        frameId = window.requestAnimationFrame(updateLayout);
+      }
+    };
+
+    scheduleUpdate();
+    window.addEventListener("resize", scheduleUpdate);
+
+    let observer;
     if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(updateLayout);
+      observer = new ResizeObserver(scheduleUpdate);
       observer.observe(element);
-      return () => observer.disconnect();
+      observer.observe(measureRow);
     }
 
-    window.addEventListener("resize", updateLayout);
-    return () => window.removeEventListener("resize", updateLayout);
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      document.fonts.ready.then(scheduleUpdate).catch(() => {});
+    }
+
+    return () => {
+      window.removeEventListener("resize", scheduleUpdate);
+      if (observer) observer.disconnect();
+      if (frameId !== null && typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(frameId);
+      }
+    };
   }, []);
 
   const config = roleConfigs[activeRole];
@@ -195,14 +223,35 @@ function LoginFormContent() {
       {/* ──── Right Side: Floating White Form Card ──── */}
       <div className="w-full lg:w-[620px] min-h-[540px] lg:min-h-[560px] rounded-[28px] sm:rounded-[36px] bg-white shadow-[16px_20px_50px_rgba(0,0,0,0.18)] p-6 sm:p-7 lg:px-9 lg:py-7 relative flex flex-col z-20">
         {/* Top Header Row with Role Switcher */}
-        <div ref={roleSwitcherRef} className="mb-4 sm:mb-3 flex w-full flex-col items-center gap-1">
-          {/* One row of role labels when they fit; icon tabs on narrow cards. */}
+        <div
+          ref={roleSwitcherRef}
+          className="relative mb-4 sm:mb-3 flex w-full flex-col items-center sm:items-start gap-1.5"
+        >
+          {/* Off-flow width probe matching full-label pill dimensions */}
+          <div
+            ref={measureRowRef}
+            aria-hidden="true"
+            className="pointer-events-none invisible absolute left-0 top-0 inline-flex items-center gap-1 bg-gray-100/80 p-1 rounded-full text-xs font-semibold whitespace-nowrap"
+          >
+            {roleSelectorItems.map(([roleKey, label]) => (
+              <span
+                key={roleKey}
+                className="inline-flex items-center justify-center px-2.5 sm:px-3.5 py-2 sm:py-1.5 rounded-full whitespace-nowrap"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+
+          {/* One row of role labels whenever they fit; evenly sized icon tabs otherwise */}
           <div
             role="tablist"
             aria-label="Select account role"
-            className={`flex items-center gap-0.5 w-full sm:w-auto sm:gap-1 bg-gray-100/80 p-1 rounded-full text-xs font-semibold ${
-              isCompactRoleSelector ? "max-w-[220px]" : ""
-            }`}
+            className={
+              isCompactRoleSelector
+                ? "grid grid-cols-4 gap-1 w-full bg-gray-100/80 p-1 rounded-full text-xs font-semibold"
+                : "inline-flex items-center gap-1 max-w-full bg-gray-100/80 p-1 rounded-full text-xs font-semibold"
+            }
           >
             {roleSelectorItems.map(([roleKey, label, Icon]) => (
               <button
@@ -213,20 +262,38 @@ function LoginFormContent() {
                 aria-label={label}
                 title={label}
                 onClick={() => handleRoleChange(roleKey)}
-                className={`relative min-w-0 flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-full text-center whitespace-nowrap transition-all cursor-pointer ${
+                className={`group relative inline-flex items-center justify-center rounded-full text-center whitespace-nowrap transition-all cursor-pointer ${
+                  isCompactRoleSelector
+                    ? "w-full py-2 px-1"
+                    : "px-2.5 sm:px-3.5 py-2 sm:py-1.5"
+                } ${
                   activeRole === roleKey
                     ? "bg-[#4B9C93] text-white shadow-xs font-bold"
                     : "text-gray-600 hover:text-gray-900"
                 }`}
               >
-                {isCompactRoleSelector && <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />}
-                <span className={isCompactRoleSelector ? "sr-only" : "truncate text-[10px] sm:text-xs"}>{label}</span>
+                {isCompactRoleSelector ? (
+                  <>
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-0.5 text-[10px] font-medium text-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus:opacity-100 group-focus-visible:opacity-100 z-30"
+                    >
+                      {label}
+                    </span>
+                  </>
+                ) : (
+                  <span className="whitespace-nowrap">{label}</span>
+                )}
               </button>
             ))}
           </div>
           {isCompactRoleSelector && (
-            <p className="text-[10px] font-semibold text-gray-600" aria-live="polite">
-              {roleSelectorItems.find(([roleKey]) => roleKey === activeRole)?.[1]}
+            <p className="text-[11px] font-semibold text-gray-500" aria-live="polite">
+              Role:{" "}
+              <span className="text-[#3d867e] font-bold">
+                {roleSelectorItems.find(([roleKey]) => roleKey === activeRole)?.[1]}
+              </span>
             </p>
           )}
         </div>

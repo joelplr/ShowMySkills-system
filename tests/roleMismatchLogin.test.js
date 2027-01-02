@@ -499,9 +499,14 @@ test('11. Frontend login page prevents pre-hydration reset, guards duplicate sub
   assert.match(useAuthSource, /case "admin":\s*return "\/admin\/dashboard";/);
 
   assert.match(loginSource, /const roleSelectorItems = \[/);
-  assert.match(loginSource, /setIsCompactRoleSelector\(element\.clientWidth < 280\)/);
-  assert.match(loginSource, /flex items-center gap-0\.5 w-full sm:w-auto/);
+  assert.match(loginSource, /const measureRowRef = useRef\(null\);/);
+  assert.match(loginSource, /setIsCompactRoleSelector\(requiredWidth > availableWidth\)/);
+  assert.match(loginSource, /window\.addEventListener\("resize", scheduleUpdate\)/);
+  assert.match(loginSource, /observer = new ResizeObserver\(scheduleUpdate\)/);
+  assert.match(loginSource, /grid grid-cols-4 gap-1 w-full/);
+  assert.match(loginSource, /group-hover:opacity-100 group-focus:opacity-100 group-focus-visible:opacity-100/);
   assert.match(loginSource, /aria-label=\{label\}[\s\S]*title=\{label\}/);
+  assert.match(loginSource, /aria-live="polite"/);
   for (const label of ['Student', 'Company', 'Ambassador', 'Admin']) {
     assert.ok(loginSource.includes(`"${label}"`), `Login role selector must include ${label}`);
   }
